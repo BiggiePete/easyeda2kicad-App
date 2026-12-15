@@ -778,8 +778,8 @@ checksum = "d0881ea181b1df73ff77ffaaf9c7544ecc11e82fba9b5f27b262a3c73a332555"
 
 [[package]]
 name = "easyeda2kicad-rs"
-version = "1.2.0"
-source = "git+https://github.com/BiggiePete/easyeda2kicad.rs.git?branch=main#abfc723a300c528cf34db96fb07b43adfe35ba88"
+version = "1.3.0"
+source = "git+https://github.com/BiggiePete/easyeda2kicad.rs.git?branch=main#5f42cb699da47e6541122be42854f36ded07f112"
 dependencies = [
  "bytes",
  "glam",
@@ -863,7 +863,7 @@ dependencies = [
 
 [[package]]
 name = "ezLCSC2KiCad"
-version = "0.1.10"
+version = "0.1.11"
 dependencies = [
  "axum",
  "csv",

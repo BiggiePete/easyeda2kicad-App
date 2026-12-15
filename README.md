@@ -11,6 +11,7 @@ Quick links
 
 - Chrome extension: `ez-lcsc-chrome-ex`
 - Desktop connector: `ez-lcsc-desktop-connector`
+- Rust EasyEDA-to-KiCad library: [easyeda2kicad-rs on crates.io](https://crates.io/crates/easyeda2kicad-rs)
 - CI/release workflows: `.github/workflows`
 
 Quick start
@@ -22,14 +23,14 @@ git clone https://github.com/BiggiePete/easyeda2kicad-App.git
 cd EZ_LCSC2KiCAD
 ```
 
-2. Build the production Chrome extension:
+1. Build the production Chrome extension:
 
 ```powershell
 npm i
 npm run build
 ```
 
-3. Build the desktop connector (Windows example):
+1. Build the desktop connector (Windows example):
 
 ```powershell
 cd ..\ez-lcsc-desktop-connector
