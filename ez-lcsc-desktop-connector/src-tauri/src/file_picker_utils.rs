@@ -1,9 +1,11 @@
 use std::path::PathBuf;
-use windows::core::*;
-use windows::Win32::System::Com::*;
-use windows::Win32::UI::Shell::*;
 
+#[cfg(windows)]
 pub fn select_folder() -> Option<PathBuf> {
+    use windows::core::*;
+    use windows::Win32::System::Com::*;
+    use windows::Win32::UI::Shell::*;
+
     unsafe {
         // Initialize COM library
         CoInitializeEx(None, COINIT_APARTMENTTHREADED).unwrap();
@@ -39,4 +41,11 @@ pub fn select_folder() -> Option<PathBuf> {
             Err(_) => None, // User cancelled or error occurred
         }
     }
+}
+
+#[cfg(not(windows))]
+pub fn select_folder() -> Option<PathBuf> {
+    rfd::FileDialog::new()
+        .set_title("Select a folder")
+        .pick_folder()
 }

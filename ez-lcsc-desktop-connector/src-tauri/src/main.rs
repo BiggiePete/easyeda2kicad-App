@@ -15,8 +15,10 @@ use easyeda2kicad_rs::import_component;
 use file_picker_utils::select_folder;
 use serde::{Deserialize, Serialize};
 use std::net::SocketAddr;
+#[cfg(windows)]
 use std::os::windows::process::CommandExt;
 use std::path::Path;
+#[cfg(windows)]
 use std::process::Command;
 use std::sync::Arc;
 use tauri::{
@@ -26,6 +28,7 @@ use tauri::{
 use tower_http::cors::{Any, CorsLayer};
 mod db;
 mod file_picker_utils;
+#[cfg(windows)]
 use crate::kicad_file_fix::KiCadSymbolFixer;
 use notify_rust::Notification;
 use tauri_plugin_autostart::MacosLauncher;
@@ -132,6 +135,7 @@ async fn remove_project(
     })
 }
 
+#[cfg(windows)]
 fn generate_library_files_at_dir(
     lcsc_code: &String,
     build_dir: &String,

@@ -48,6 +48,6 @@
 	},
 	"dependencies": {
 		"@tauri-apps/api": "^1.6.0",
-		"tauri-plugin-autostart-api": "github:tauri-apps/tauri-plugin-autostart#v1"
+		"tauri-plugin-autostart-api": "git+https://github.com/tauri-apps/tauri-plugin-autostart.git#v1"
 	}
 }

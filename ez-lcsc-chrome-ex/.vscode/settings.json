@@ -1,0 +1,11 @@
+{
+	"yaml.schemas": {
+		"c:\\Users\\Dingus\\.vscode\\extensions\\continue.continue-1.0.10-win32-x64\\config-yaml-schema.json": [
+			".continue/**/*.yaml"
+		],
+		"file:///c%3A/Users/Jebediah%20Kerman/.vscode/extensions/continue.continue-1.2.22-win32-x64/config-yaml-schema.json": [
+			".continue/**/*.yaml"
+		],
+		"file:///c:/Users/Jebediah%20Kerman/.vscode/extensions/continue.continue-1.2.22-win32-x64/config-yaml-schema.json": "file:///c%3A/Users/Jebediah%20Kerman/.continue/config.yaml"
+	}
+}
