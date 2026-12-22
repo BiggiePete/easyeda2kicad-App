@@ -35,17 +35,17 @@
             ],
             "versions": [
                 {
-                    "version": "0.1.12",
+                    "version": "0.1.13",
                     "status": "testing",
                     "kicad_version": "11.0",
                     "platforms": [
                         "windows"
                     ],
                     "runtime": "ipc",
-                    "download_url": "file:///F:/Desktop/Projects/EZ_LCSC2KiCAD/ez-lcsc-kicad-repository/packages/com.petertools.ezlcsc2kicad-0.1.12.zip",
-                    "download_sha256": "52246723e4f1b62342dcfe5cc46155e66c9ebaa82416898999729a6ff2463cc8",
-                    "download_size": 3949043,
-                    "install_size": 10878954
+                    "download_url": "file:///F:/Desktop/Projects/EZ_LCSC2KiCAD/ez-lcsc-kicad-repository/packages/com.petertools.ezlcsc2kicad-0.1.13.zip",
+                    "download_sha256": "297d9ee17f901dd6a6e034ffc5fc49661d265762763958b947274e55f8c7e269",
+                    "download_size": 3951116,
+                    "install_size": 10883489
                 }
             ]
         }

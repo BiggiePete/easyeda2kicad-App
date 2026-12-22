@@ -81,7 +81,8 @@ def get_open_schematic() -> Optional[Dict[str, str]]:
         project_dir = (project.path or "").strip()
 
         if not project_name:
-            project_name = Path(project_dir).name if project_dir else "KiCad Project"
+            project_name = Path(
+                project_dir).name if project_dir else "KiCad Project"
 
         return {
             "name": project_name,
@@ -107,7 +108,8 @@ def candidate_executables() -> Tuple[list[Path], list[str]]:
 
     add(os.environ.get("EZLCSC_DESKTOP_EXE"))
 
-    names = ["ezLCSC2KiCad.exe", "ez-lcsc-desktop-connector.exe", "ez-lcsc-desktop-connector"]
+    names = ["ezLCSC2KiCad.exe", "ez-lcsc-desktop-connector.exe",
+             "ez-lcsc-desktop-connector"]
     repo_root = PLUGIN_DIR.parent
     # Bundled app shipped inside the KiCad PCM package.
     for name in names:
@@ -116,7 +118,8 @@ def candidate_executables() -> Tuple[list[Path], list[str]]:
     for root in (repo_root, PLUGIN_DIR):
         for name in names:
             for profile in ("release", "debug"):
-                add(str(root / "ez-lcsc-desktop-connector" / "src-tauri" / "target" / profile / name))
+                add(str(root / "ez-lcsc-desktop-connector" /
+                    "src-tauri" / "target" / profile / name))
 
     local_app_data = os.environ.get("LOCALAPPDATA")
     program_files = os.environ.get("PROGRAMFILES")
@@ -134,7 +137,8 @@ def candidate_executables() -> Tuple[list[Path], list[str]]:
 
     # Common Unix install locations / names for development builds.
     for name in names:
-        add(str(repo_root / "ez-lcsc-desktop-connector" / "src-tauri" / "target" / "release" / name))
+        add(str(repo_root / "ez-lcsc-desktop-connector" /
+            "src-tauri" / "target" / "release" / name))
 
     return candidates, searched
 
@@ -159,11 +163,13 @@ def ensure_user_extension_dir() -> Optional[Path]:
         return None
 
     if os.name == "nt":
-        base = Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local")
+        base = Path(os.environ.get("LOCALAPPDATA")
+                    or Path.home() / "AppData" / "Local")
     elif sys.platform == "darwin":
         base = Path.home() / "Library" / "Application Support"
     else:
-        base = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share")
+        base = Path(os.environ.get("XDG_DATA_HOME")
+                    or Path.home() / ".local" / "share")
 
     destination = base / "EZ LCSC2KiCAD" / "chrome-extension"
     destination.mkdir(parents=True, exist_ok=True)
@@ -274,13 +280,14 @@ def _process_table() -> Dict[int, Tuple[int, str]]:
             if not entry.name.isdigit():
                 continue
             try:
-                stat = (entry / "stat").read_text(encoding="utf-8", errors="replace")
+                stat = (entry / "stat").read_text(encoding="utf-8",
+                                                  errors="replace")
                 open_paren = stat.find("(")
                 close_paren = stat.rfind(")")
                 if open_paren < 0 or close_paren < 0:
                     continue
-                name = stat[open_paren + 1 : close_paren]
-                fields = stat[close_paren + 2 :].split()
+                name = stat[open_paren + 1: close_paren]
+                fields = stat[close_paren + 2:].split()
                 if fields:
                     table[int(entry.name)] = (int(fields[1]), name)
             except (OSError, IndexError, ValueError):
@@ -321,7 +328,8 @@ def find_kicad_pid() -> int:
             break
         parent_info = table.get(parent)
         if parent_info:
-            parent_name = os.path.basename(parent_info[1].replace("\\", "/")).lower()
+            parent_name = os.path.basename(
+                parent_info[1].replace("\\", "/")).lower()
             if parent_name in kicad_names:
                 return parent
             if parent_name.startswith("kicad-cli"):
@@ -401,7 +409,8 @@ def register_additional_project(project: Dict[str, str], kicad_pid: int) -> bool
     # Fallback if the helper file was stripped from the installation.
     try:
         response = activate_project(project, kicad_pid)
-        active = response.get("message") if isinstance(response, dict) else None
+        active = response.get("message") if isinstance(
+            response, dict) else None
         return isinstance(active, dict) and bool(active.get("id"))
     except Exception as error:
         log(f"Could not register with the running desktop connector: {error}")
@@ -412,7 +421,8 @@ def main() -> int:
     try:
         project = get_open_schematic()
     except ImportError as error:
-        log(f"kicad-python is not available in this plugin environment: {error}")
+        log(
+            f"kicad-python is not available in this plugin environment: {error}")
         return 1
     except Exception as error:
         log(f"Could not talk to KiCad: {error}")
@@ -449,7 +459,8 @@ def main() -> int:
     else:
         log(f"Starting desktop connector: {executable}")
         try:
-            connector_process = launch_connector(executable, project, kicad_pid)
+            connector_process = launch_connector(
+                executable, project, kicad_pid)
         except Exception as error:
             log(f"Failed to start the desktop connector: {error}")
             return 1
@@ -470,7 +481,8 @@ def main() -> int:
                         "registering this additional KiCad project."
                     )
                 else:
-                    log(f"Desktop connector exited during startup with code {exit_code}.")
+                    log(
+                        f"Desktop connector exited during startup with code {exit_code}.")
                     if connector_is_running():
                         already_running = True
                     else:
@@ -513,10 +525,15 @@ def main() -> int:
         active = None
     active = active or {"proj_name": project["name"], "dir": project["dir"]}
 
-    log(f"Connected project '{active.get('proj_name', project['name'])}' at {active.get('dir', project['dir'])}")
+    log(
+        f"Connected project '{active.get('proj_name', project['name'])}' at {active.get('dir', project['dir'])}")
     extension_dir = ensure_user_extension_dir()
     if extension_dir:
         log(f"Chrome extension files ready at {extension_dir}")
+        log(
+            "To use the Chrome extension: open chrome://extensions in Chrome, "
+            "enable Developer mode, click 'Load unpacked', and use the directory above."
+        )
     return 0
 
 

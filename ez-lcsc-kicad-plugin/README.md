@@ -77,6 +77,13 @@ This copies the plugin files (including the bundled `app/` and
   of the LCSC project list and the Quick Import button next to `C#####` is
   faded/disabled with a tooltip; use the project panel's per-project Add button
   to choose explicitly.
+- The plugin action prints the Chrome extension folder and instructions for
+  loading it in `chrome://extensions` when it runs.
+- Desktop notifications use the app ID `EZ LCSC2KiCAD` instead of the default
+  Windows PowerShell source.
+- The desktop app project list marks open KiCad projects with a green dot. The
+  options menu provides **Show BOM**, **Edit**, and **Delete**; Show BOM opens a
+  separate project page listing the imported parts and LCSC codes.
 - Chrome does not allow an extension to be silently installed from disk; the
   folder is prepared automatically, but loading it once in `chrome://extensions`
   needs a user confirmation.

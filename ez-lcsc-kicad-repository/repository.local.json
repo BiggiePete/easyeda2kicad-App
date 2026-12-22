@@ -11,14 +11,14 @@
     },
     "packages": {
         "url": "file:///F:/Desktop/Projects/EZ_LCSC2KiCAD/ez-lcsc-kicad-repository/packages.local.json",
-        "sha256": "d5d439c06d8df70b468a9c116ae2400afd776a51afe2bf48d32e9819e598b25a",
-        "update_timestamp": 1797913051,
-        "update_time_utc": "2026-12-22 04:17:31"
+        "sha256": "c1b53fddcabefbc49c05705d3c34fd039cc9f2fc48cade84e5576c4141cd3dc6",
+        "update_timestamp": 1797913842,
+        "update_time_utc": "2026-12-22 04:30:42"
     },
     "resources": {
         "url": "file:///F:/Desktop/Projects/EZ_LCSC2KiCAD/ez-lcsc-kicad-repository/resources.zip",
         "sha256": "512e72cdf0a4fd9b4a2d24d1cf085872db4bda05873f187f0aa8f3472f865ac1",
-        "update_timestamp": 1797913051,
-        "update_time_utc": "2026-12-22 04:17:31"
+        "update_timestamp": 1797913842,
+        "update_time_utc": "2026-12-22 04:30:42"
     }
 }

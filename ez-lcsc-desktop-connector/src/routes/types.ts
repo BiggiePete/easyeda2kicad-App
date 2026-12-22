@@ -12,3 +12,8 @@ export interface ImportedPart {
 export interface ActiveProjectInfo extends Project {
 	parts: ImportedPart[];
 }
+
+export interface ProjectDetails {
+	project: Project;
+	parts: ImportedPart[];
+}

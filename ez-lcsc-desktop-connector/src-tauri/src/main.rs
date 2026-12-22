@@ -68,6 +68,12 @@ struct AddProjectResponse {
     message: String,
 }
 
+#[derive(Serialize, Deserialize)]
+struct ProjectDetails {
+    project: Project,
+    parts: Vec<kicad::ImportedPart>,
+}
+
 #[derive(Clone)]
 struct ActiveProjectEntry {
     info: ActiveProjectInfo,
@@ -619,7 +625,8 @@ async fn main() {
             open_build_dir_invoke,
             edit_project_invoke,
             get_active_project_invoke,
-            get_active_projects_invoke
+            get_active_projects_invoke,
+            get_project_details_invoke
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
@@ -655,6 +662,13 @@ fn get_active_project_invoke(
     let mut refreshed = active;
     refreshed.parts = kicad::scan_imported_parts(&refreshed.dir);
     Some(refreshed)
+}
+
+#[tauri::command]
+fn get_project_details_invoke(id: String) -> Option<ProjectDetails> {
+    let project = db::get_record_by_id(id).ok().flatten()?;
+    let parts = kicad::scan_imported_parts(&project.dir);
+    Some(ProjectDetails { project, parts })
 }
 
 #[tauri::command]
@@ -727,9 +741,20 @@ async fn add_part_by_lcsc_invoke(id: String, c: String) -> bool {
 }
 
 fn notify_complete(title: String, body: String) {
-    let _notification = Notification::new()
+    const NOTIFICATION_APP_NAME: &str = "EZ LCSC2KiCAD";
+
+    let mut notification = Notification::new();
+    notification
         .summary(&title)
         .body(&body)
-        .appname("EZ LCSC2KICAD")
-        .show();
+        .appname(NOTIFICATION_APP_NAME);
+
+    #[cfg(windows)]
+    {
+        // notify-rust defaults to the Windows PowerShell AppUserModelID on
+        // Windows, which makes toasts appear as if PowerShell sent them.
+        notification.app_id(NOTIFICATION_APP_NAME);
+    }
+
+    let _notification = notification.show();
 }
