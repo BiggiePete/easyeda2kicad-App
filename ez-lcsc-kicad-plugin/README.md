@@ -14,7 +14,26 @@ schematic currently open in KiCad.
   Chrome extension reads automatically to put the open project first and enable
   the Quick Import button next to LCSC part codes.
 
-## Install (Windows)
+## PCM package / repository (recommended)
+
+From the repository root:
+
+```powershell
+python .\ez-lcsc-kicad-plugin\build_repository.py
+```
+
+This builds the desktop connector in release mode and the Chrome extension,
+copies both into `ez-lcsc-kicad-plugin/app` and `ez-lcsc-kicad-plugin/chrome-extension`,
+and writes a KiCad PCM v2 repository to `ez-lcsc-kicad-repository/`:
+`repository.json`, `packages.json`, `resources.zip`, and the package zip.
+It also writes `repository.local.json` / `packages.local.json` with `file://`
+URLs so you can add the repository locally in KiCad before publishing it.
+
+In KiCad 11: Plugin and Content Manager → Manage Repositories → add the
+repository URL → Plugins tab → install **EZ LCSC2KiCAD**. The package contains
+the plugin, connector executable, and Chrome extension.
+
+## Manual install (development)
 
 From the repository root:
 
@@ -22,33 +41,27 @@ From the repository root:
 .\ez-lcsc-kicad-plugin\install.ps1
 ```
 
-This copies `plugin.json`, `requirements.txt`, and `ezlcsc_plugin.py` to:
+This copies the plugin files (including the bundled `app/` and
+`chrome-extension/` directories if built) to:
 
 ```text
 <My Documents>\KiCad\11.0\plugins\ez-lcsc2kicad
 ```
 
-Restart KiCad 11. On first launch, KiCad creates a Python virtual environment
-for the plugin and installs `kicad-python` in the background. The action appears
-in the Schematic Editor toolbar once the environment is ready (Preferences →
-Plugins also shows plugin status/errors).
-
-Make sure the desktop connector executable can be found:
-
-- Build it in this repository with `npm run tauri build` or `npm run tauri dev`
-  (the plugin searches the local `src-tauri/target/{release,debug}` folders), or
-- set `EZLCSC_DESKTOP_EXE` to the full path of the built executable.
-
 ## Usage
 
 1. Open a schematic in KiCad 11.
 2. Click **EZ LCSC2KiCAD** in the Schematic Editor toolbar.
-3. The desktop connector starts (or comes to the foreground) and shows the open
-   project and its imported parts.
-4. Browse LCSC in Chrome with the extension loaded. The open project appears at
-   the top of the project panel, and the **Quick Import** button next to the
-   `C#####` part number imports directly into it.
-5. Closing KiCad closes the desktop connector automatically.
+3. The bundled desktop connector starts (or comes to the foreground) in the
+   background and shows the open project and its imported parts.
+4. If Chrome does not have the extension yet, load unpacked from
+   `%LOCALAPPDATA%\EZ LCSC2KiCAD\chrome-extension` once via
+   `chrome://extensions` (Developer mode). The plugin syncs that folder from
+   the package automatically.
+5. Browse LCSC in Chrome. The open project appears at the top of the project
+   panel, and the **Quick Import** button next to the `C#####` part number
+   imports directly into it.
+6. Closing KiCad closes the desktop connector automatically.
 
 ## Notes / limitations
 
@@ -56,4 +69,10 @@ Make sure the desktop connector executable can be found:
   API, and the plugin schema has no on-open/background hook. The plugin action
   is therefore the trigger that starts the connector; once started, the
   connector stays running in the background until KiCad exits.
+- Chrome does not allow an extension to be silently installed from disk; the
+  folder is prepared automatically, but loading it once in `chrome://extensions`
+  needs a user confirmation.
 - One open KiCad project is supported for now.
+- The project database is shared at `%APPDATA%\EZ LCSC2KiCAD\db.csv`; older
+  `db.csv` files in the app working directory are migrated automatically on
+  first launch.

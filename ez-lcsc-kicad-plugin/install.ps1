@@ -12,21 +12,26 @@ if (-not $PluginDir) {
 }
 
 $sourceDir = Split-Path -Parent $MyInvocation.MyCommand.Path
-$files = @("plugin.json", "requirements.txt", "ezlcsc_plugin.py")
+$files = @("plugin.json", "requirements.txt", "ezlcsc_plugin.py", "icon.png")
+$directories = @("icons", "app", "chrome-extension")
 
 New-Item -ItemType Directory -Force -Path $PluginDir | Out-Null
 
 foreach ($file in $files) {
     $source = Join-Path $sourceDir $file
-    $destination = Join-Path $PluginDir $file
-    if ((Test-Path $destination) -and -not $Force) {
-        $existing = Get-Content -Raw $destination
-        $incoming = Get-Content -Raw $source
-        if ($existing -ne $incoming) {
-            Copy-Item -Force $source $destination
+    if (Test-Path $source) {
+        Copy-Item -Force $source (Join-Path $PluginDir $file)
+    }
+}
+
+foreach ($directory in $directories) {
+    $source = Join-Path $sourceDir $directory
+    if (Test-Path $source) {
+        $destination = Join-Path $PluginDir $directory
+        if (Test-Path $destination) {
+            Remove-Item -Recurse -Force $destination
         }
-    } else {
-        Copy-Item -Force $source $destination
+        Copy-Item -Recurse -Force $source $destination
     }
 }
 

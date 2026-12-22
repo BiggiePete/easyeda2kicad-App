@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import subprocess
 import sys
 import time
@@ -107,6 +108,10 @@ def candidate_executables() -> Tuple[list[Path], list[str]]:
 
     names = ["ezLCSC2KiCad.exe", "ez-lcsc-desktop-connector.exe", "ez-lcsc-desktop-connector"]
     repo_root = PLUGIN_DIR.parent
+    # Bundled app shipped inside the KiCad PCM package.
+    for name in names:
+        add(str(PLUGIN_DIR / "app" / name))
+        add(str(PLUGIN_DIR / "app" / "bin" / name))
     for root in (repo_root, PLUGIN_DIR):
         for name in names:
             for profile in ("release", "debug"):
@@ -139,6 +144,46 @@ def find_connector_executable() -> Tuple[Optional[Path], list[str]]:
         if candidate.is_file():
             return candidate, searched
     return None, searched
+
+
+def ensure_user_extension_dir() -> Optional[Path]:
+    """Copies the bundled Chrome extension to a stable per-user folder.
+
+    Chrome cannot be made to load an unpacked extension without a one-time
+    confirmation, but keeping a stable copy means PCM updates do not change
+    the folder the user selected in chrome://extensions.
+    """
+    bundled = PLUGIN_DIR / "chrome-extension"
+    if not (bundled / "manifest.json").is_file():
+        return None
+
+    if os.name == "nt":
+        base = Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local")
+    elif sys.platform == "darwin":
+        base = Path.home() / "Library" / "Application Support"
+    else:
+        base = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share")
+
+    destination = base / "EZ LCSC2KiCAD" / "chrome-extension"
+    destination.mkdir(parents=True, exist_ok=True)
+
+    for source in bundled.rglob("*"):
+        if not source.is_file():
+            continue
+        relative = source.relative_to(bundled)
+        target = destination / relative
+        try:
+            if (
+                target.is_file()
+                and target.stat().st_size == source.stat().st_size
+                and target.stat().st_mtime >= source.stat().st_mtime
+            ):
+                continue
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(source, target)
+        except OSError:
+            return destination
+    return destination
 
 
 def launch_connector(executable: Path, kicad_pid: int) -> subprocess.Popen:
@@ -353,6 +398,9 @@ def main() -> int:
         f"Connected project '{active.get('proj_name', project['name'])}' "
         f"at {active.get('dir', project['dir'])}"
     )
+    extension_dir = ensure_user_extension_dir()
+    if extension_dir:
+        log(f"Chrome extension files ready at {extension_dir}")
     return 0
 
 

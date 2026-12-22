@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<link rel="icon" href="./favicon.png" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		
+		<link href="./app/immutable/assets/0.DE4zmRCP.css" rel="stylesheet">
+		<link rel="modulepreload" href="./app/immutable/entry/start.Cy5Fqm8U.js">
+		<link rel="modulepreload" href="./app/immutable/chunks/CRJpKY6V.js">
+		<link rel="modulepreload" href="./app/immutable/chunks/CZoO3it9.js">
+		<link rel="modulepreload" href="./app/immutable/chunks/CHEjUqEu.js">
+		<link rel="modulepreload" href="./app/immutable/entry/app.Dq68a7bV.js">
+		<link rel="modulepreload" href="./app/immutable/chunks/JSNq_eyw.js">
+		<link rel="modulepreload" href="./app/immutable/chunks/CCvUGLI0.js">
+		<link rel="modulepreload" href="./app/immutable/chunks/CMnWOwhj.js">
+		<link rel="modulepreload" href="./app/immutable/chunks/D9CEcb1T.js">
+		<link rel="modulepreload" href="./app/immutable/nodes/0.TtpX3m5b.js">
+		<link rel="modulepreload" href="./app/immutable/chunks/Brvs_gY2.js">
+		<link rel="modulepreload" href="./app/immutable/chunks/DtMv2q7f.js">
+		<link rel="modulepreload" href="./app/immutable/nodes/2.UpdJmJF0.js"><!--[--><!--[!--><!--]--> <!----><script>(function setInitialMode({ defaultMode = "system", themeColors: themeColors2, darkClassNames: darkClassNames2 = ["dark"], lightClassNames: lightClassNames2 = [], defaultTheme = "", modeStorageKey: modeStorageKey2 = "mode-watcher-mode", themeStorageKey: themeStorageKey2 = "mode-watcher-theme" }) {
+  const rootEl = document.documentElement;
+  const mode = localStorage.getItem(modeStorageKey2) || defaultMode;
+  const theme2 = localStorage.getItem(themeStorageKey2) || defaultTheme;
+  const light = mode === "light" || mode === "system" && window.matchMedia("(prefers-color-scheme: light)").matches;
+  if (light) {
+    if (darkClassNames2.length)
+      rootEl.classList.remove(...darkClassNames2);
+    if (lightClassNames2.length)
+      rootEl.classList.add(...lightClassNames2);
+  } else {
+    if (lightClassNames2.length)
+      rootEl.classList.remove(...lightClassNames2);
+    if (darkClassNames2.length)
+      rootEl.classList.add(...darkClassNames2);
+  }
+  rootEl.style.colorScheme = light ? "light" : "dark";
+  if (themeColors2) {
+    const themeMetaEl = document.querySelector('meta[name="theme-color"]');
+    if (themeMetaEl) {
+      themeMetaEl.setAttribute("content", mode === "light" ? themeColors2.light : themeColors2.dark);
+    }
+  }
+  if (theme2) {
+    rootEl.setAttribute("data-theme", theme2);
+    localStorage.setItem(themeStorageKey2, theme2);
+  }
+  localStorage.setItem(modeStorageKey2, mode);
+})({"defaultMode":"system","darkClassNames":["dark"],"lightClassNames":[],"defaultTheme":"","modeStorageKey":"mode-watcher-mode","themeStorageKey":"mode-watcher-theme"});</script><!----><!--]-->
+	</head>
+	<body data-sveltekit-preload-data="hover">
+		<div style="display: contents"><!--[--><!--[--><!----><!--[!--><!--]--><!----> <div class="h-[30rem] w-96"><!----><div class="container m-auto w-full"></div><!----><!----></div><!----><!--]--> <!--[!--><!--]--><!--]-->
+			
+			<script>
+				{
+					__sveltekit_1peu17f = {
+						base: new URL(".", location).pathname.slice(0, -1)
+					};
+
+					const element = document.currentScript.parentElement;
+
+					Promise.all([
+						import("./app/immutable/entry/start.Cy5Fqm8U.js"),
+						import("./app/immutable/entry/app.Dq68a7bV.js")
+					]).then(([kit, app]) => {
+						kit.start(app, element, {
+							node_ids: [0, 2],
+							data: [null,null],
+							form: null,
+							error: null
+						});
+					});
+				}
+			</script>
+		</div>
+	</body>
+</html>

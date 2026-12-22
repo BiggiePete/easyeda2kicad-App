@@ -24,10 +24,14 @@ fn db_path() -> &'static Path {
 
 /// Picks the project database file to use.
 ///
-/// When the desktop connector is launched by the KiCad plugin its working
-/// directory can be different from the one used when it was started manually.
-/// Prefer an explicit path, then a db.csv in the current directory, then one
-/// next to (or above, for `cargo tauri dev`) the executable.
+/// The desktop connector can be started manually or launched from the KiCad
+/// plugin (including from the PCM 3rdparty directory), so its working directory
+/// is not a reliable place for user data. Use:
+///   1. an explicit path (`--db-path` or `EZLCSC_DB_PATH`)
+///   2. a shared per-user application data file
+///
+/// If the shared file does not exist yet, migrate a legacy `db.csv` from the
+/// current directory / executable folder (older builds stored it there).
 pub fn init_db_path(explicit: Option<PathBuf>) -> PathBuf {
     let path = if let Some(path) = explicit {
         path
@@ -36,10 +40,10 @@ pub fn init_db_path(explicit: Option<PathBuf>) -> PathBuf {
         if !path.as_os_str().is_empty() {
             path
         } else {
-            resolve_default_db_path()
+            shared_db_path()
         }
     } else {
-        resolve_default_db_path()
+        shared_db_path()
     };
 
     let _ = DB_PATH.set(path.clone());
@@ -47,22 +51,58 @@ pub fn init_db_path(explicit: Option<PathBuf>) -> PathBuf {
     path
 }
 
-fn resolve_default_db_path() -> PathBuf {
-    if let Ok(cwd) = std::env::current_dir() {
-        let candidate = cwd.join("db.csv");
-        if candidate.exists() {
-            return candidate;
-        }
+fn shared_db_path() -> PathBuf {
+    let target = default_app_data_db_path();
+    if !target.exists() {
+        migrate_legacy_db(&target);
+    }
+    target
+}
+
+fn default_app_data_db_path() -> PathBuf {
+    #[cfg(windows)]
+    {
+        let base = std::env::var_os("APPDATA")
+            .map(PathBuf::from)
+            .or_else(|| std::env::var_os("LOCALAPPDATA").map(PathBuf::from))
+            .unwrap_or_else(|| PathBuf::from("."));
+        return base.join("EZ LCSC2KiCAD").join("db.csv");
     }
 
+    #[cfg(target_os = "macos")]
+    {
+        let home = std::env::var_os("HOME")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| PathBuf::from("."));
+        return home
+            .join("Library")
+            .join("Application Support")
+            .join("EZ LCSC2KiCAD")
+            .join("db.csv");
+    }
+
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        let base = std::env::var_os("XDG_DATA_HOME")
+            .map(PathBuf::from)
+            .or_else(|| {
+                std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".local").join("share"))
+            })
+            .unwrap_or_else(|| PathBuf::from("."));
+        return base.join("EZ LCSC2KiCAD").join("db.csv");
+    }
+}
+
+fn migrate_legacy_db(target: &Path) {
+    let mut candidates: Vec<PathBuf> = Vec::new();
+    if let Ok(cwd) = std::env::current_dir() {
+        candidates.push(cwd.join("db.csv"));
+    }
     if let Ok(exe) = std::env::current_exe() {
         let mut dir = exe.parent();
         for _ in 0..4 {
             if let Some(current) = dir {
-                let candidate = current.join("db.csv");
-                if candidate.exists() {
-                    return candidate;
-                }
+                candidates.push(current.join("db.csv"));
                 dir = current.parent();
             } else {
                 break;
@@ -70,9 +110,39 @@ fn resolve_default_db_path() -> PathBuf {
         }
     }
 
-    std::env::current_dir()
-        .unwrap_or_else(|_| PathBuf::from("."))
-        .join("db.csv")
+    for candidate in candidates {
+        if candidate == target || !candidate.is_file() {
+            continue;
+        }
+        if let Some(parent) = target.parent() {
+            if let Err(error) = std::fs::create_dir_all(parent) {
+                log::warn!(
+                    "Could not create database directory {}: {}",
+                    parent.display(),
+                    error
+                );
+                return;
+            }
+        }
+        match std::fs::copy(&candidate, target) {
+            Ok(_) => {
+                log::info!(
+                    "Migrated existing project database {} to {}",
+                    candidate.display(),
+                    target.display()
+                );
+                return;
+            }
+            Err(error) => {
+                log::warn!(
+                    "Could not migrate project database {} to {}: {}",
+                    candidate.display(),
+                    target.display(),
+                    error
+                );
+            }
+        }
+    }
 }
 
 // Helper function to check if a project name already exists

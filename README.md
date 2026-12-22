@@ -16,13 +16,29 @@ Quick links
 - Rust EasyEDA-to-KiCad library: [easyeda2kicad-rs on crates.io](https://crates.io/crates/easyeda2kicad-rs)
 - CI/release workflows: `.github/workflows`
 
-KiCad 11 workflow (experiment)
+KiCad 11 workflow
 
-1. Build the desktop connector (`npm run tauri build` or `npm run tauri dev`) and the Chrome extension (`npm run build`, then load `ez-lcsc-chrome-ex/build` in Chrome).
-2. Install the KiCad plugin: `.\ez-lcsc-kicad-plugin\install.ps1`, then restart KiCad 11.
-3. Open a schematic in KiCad 11 and click **EZ LCSC2KiCAD** in the toolbar. The connector starts in the background tied to KiCad's lifetime and shows the open project and its imported parts.
-4. On an LCSC product page, the open project appears at the top of the project panel with an **Open in KiCad** badge, and a **Quick Import** button appears next to the `C#####` part number to import directly into it.
-5. Closing KiCad closes the desktop connector automatically.
+The easiest installation is through KiCad's Plugin and Content Manager using the generated PCM repository:
+
+1. Build and package everything (desktop connector release binary, Chrome extension, KiCad plugin and PCM repository):
+
+   ```powershell
+   python .\ez-lcsc-kicad-plugin\build_repository.py
+   ```
+
+2. In KiCad 11 open **Plugin and Content Manager → Manage Repositories** and add either:
+   - After pushing this repository to GitHub: `https://raw.githubusercontent.com/BiggiePete/easyeda2kicad-App/kicad11/ez-lcsc-kicad-repository/repository.json`
+   - Or locally right away: `file:///F:/Desktop/Projects/EZ_LCSC2KiCAD/ez-lcsc-kicad-repository/repository.local.json`
+3. Install **EZ LCSC2KiCAD** from the Plugins tab. The package already contains:
+   - the KiCad IPC plugin (`plugin.json`, `ezlcsc_plugin.py`)
+   - the built desktop connector (`app/ezLCSC2KiCad.exe`)
+   - the built Chrome extension (`chrome-extension/`)
+4. Open a schematic in KiCad 11 and click **EZ LCSC2KiCAD** in the toolbar. The bundled desktop connector starts in the background tied to KiCad's lifetime and shows the open project and its imported parts.
+5. In Chrome, load the unpacked extension from `%LOCALAPPDATA%\EZ LCSC2KiCAD\chrome-extension` once via `chrome://extensions` → Developer mode → Load unpacked (the plugin keeps this folder updated automatically).
+6. On an LCSC product page, the open project appears at the top of the project panel with an **Open in KiCad** badge, and a **Quick Import** button appears next to the `C#####` part number to import directly into it.
+7. Closing KiCad closes the desktop connector automatically.
+
+Manual/development fallback: build with `npm run tauri build` and `npm run build` in `ez-lcsc-chrome-ex`, then run `.\ez-lcsc-kicad-plugin\install.ps1` to install the plugin folder directly under `Documents/KiCad/11.0/plugins`.
 
 Quick start
 

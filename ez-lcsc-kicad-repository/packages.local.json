@@ -1,0 +1,53 @@
+{
+    "packages": [
+        {
+            "$schema": "https://go.kicad.org/pcm/schemas/v2",
+            "name": "EZ LCSC2KiCAD",
+            "description": "Import LCSC parts from your browser into the KiCad schematic you have open",
+            "description_full": "KiCad 11 schematic IPC plugin with the bundled EZ LCSC2KiCAD desktop connector and Chrome extension. Open a schematic in KiCad, click EZ LCSC2KiCAD in the toolbar to start the background connector for that project, then use the Chrome extension on LCSC product pages to Quick Import parts into the open project.",
+            "identifier": "com.petertools.ezlcsc2kicad",
+            "type": "plugin",
+            "author": {
+                "name": "Chris Dirks",
+                "contact": {
+                    "email": "cdirksfer@gmail.com",
+                    "web": "https://keastudios.co.nz/"
+                }
+            },
+            "maintainer": {
+                "name": "Chris Dirks",
+                "contact": {
+                    "email": "cdirksfer@gmail.com",
+                    "web": "https://keastudios.co.nz/"
+                }
+            },
+            "license": "GPL-3.0",
+            "resources": {
+                "homepage": "https://github.com/BiggiePete/easyeda2kicad-App",
+                "repository": "https://github.com/BiggiePete/easyeda2kicad-App"
+            },
+            "tags": [
+                "lcsc",
+                "schematic",
+                "browser",
+                "import",
+                "kicad11"
+            ],
+            "versions": [
+                {
+                    "version": "0.1.11",
+                    "status": "testing",
+                    "kicad_version": "11.0",
+                    "platforms": [
+                        "windows"
+                    ],
+                    "runtime": "ipc",
+                    "download_url": "file:///F:/Desktop/Projects/EZ_LCSC2KiCAD/ez-lcsc-kicad-repository/packages/com.petertools.ezlcsc2kicad-0.1.11.zip",
+                    "download_sha256": "fe03d0ea83ad5f3bd1741e0fc51d35030933204e0257177f0c5728c11db278cb",
+                    "download_size": 4250030,
+                    "install_size": 12030587
+                }
+            ]
+        }
+    ]
+}

@@ -17,7 +17,15 @@
         "schematic",
         "project_manager"
       ],
-      "entrypoint": "ezlcsc_plugin.py"
+      "entrypoint": "ezlcsc_plugin.py",
+      "icons-light": [
+        "icons/icon-24.png",
+        "icons/icon-48.png"
+      ],
+      "icons-dark": [
+        "icons/icon-24.png",
+        "icons/icon-48.png"
+      ]
     }
   ]
 }
