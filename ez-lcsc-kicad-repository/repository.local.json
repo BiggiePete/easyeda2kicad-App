@@ -3,22 +3,22 @@
     "schema_version": 2,
     "name": "EZ LCSC2KiCAD Repository",
     "maintainer": {
-        "name": "Chris Dirks",
+        "name": "Peter Cross",
         "contact": {
-            "email": "cdirksfer@gmail.com",
-            "web": "https://keastudios.co.nz/"
+            "email": "peter.cross222@gmail.com",
+            "web": "https://novanora.net/"
         }
     },
     "packages": {
         "url": "file:///F:/Desktop/Projects/EZ_LCSC2KiCAD/ez-lcsc-kicad-repository/packages.local.json",
-        "sha256": "1389d74489ffabac7466b0b66a03f021ab5dc12977b6c1b227b2f76950222938",
-        "update_timestamp": 1797911362,
-        "update_time_utc": "2026-12-22 03:49:22"
+        "sha256": "fb4550cbfe0482b9e6501d9b378a6c7fc3813d481cdb69ec53df9e2333bc09b8",
+        "update_timestamp": 1797911686,
+        "update_time_utc": "2026-12-22 03:54:46"
     },
     "resources": {
         "url": "file:///F:/Desktop/Projects/EZ_LCSC2KiCAD/ez-lcsc-kicad-repository/resources.zip",
         "sha256": "b1145bcbe3ca3b72ddafb3441245a7104c5b852d5f945eb8794a3186325cd125",
-        "update_timestamp": 1797911362,
-        "update_time_utc": "2026-12-22 03:49:22"
+        "update_timestamp": 1797911686,
+        "update_time_utc": "2026-12-22 03:54:46"
     }
 }

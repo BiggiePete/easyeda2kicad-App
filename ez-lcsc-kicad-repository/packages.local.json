@@ -8,17 +8,17 @@
             "identifier": "com.petertools.ezlcsc2kicad",
             "type": "plugin",
             "author": {
-                "name": "Chris Dirks",
+                "name": "Peter Cross",
                 "contact": {
-                    "email": "cdirksfer@gmail.com",
-                    "web": "https://keastudios.co.nz/"
+                    "email": "peter.cross222@gmail.com",
+                    "web": "https://novanora.net/"
                 }
             },
             "maintainer": {
-                "name": "Chris Dirks",
+                "name": "Peter Cross",
                 "contact": {
-                    "email": "cdirksfer@gmail.com",
-                    "web": "https://keastudios.co.nz/"
+                    "email": "peter.cross222@gmail.com",
+                    "web": "https://novanora.net/"
                 }
             },
             "license": "GPL-3.0",
@@ -43,9 +43,9 @@
                     ],
                     "runtime": "ipc",
                     "download_url": "file:///F:/Desktop/Projects/EZ_LCSC2KiCAD/ez-lcsc-kicad-repository/packages/com.petertools.ezlcsc2kicad-0.1.11.zip",
-                    "download_sha256": "fe03d0ea83ad5f3bd1741e0fc51d35030933204e0257177f0c5728c11db278cb",
-                    "download_size": 4250030,
-                    "install_size": 12030587
+                    "download_sha256": "315fcc6f32435682ea28d832fe0a470904bbd2315751ee1a7121de09cc48d644",
+                    "download_size": 4250028,
+                    "install_size": 12030589
                 }
             ]
         }

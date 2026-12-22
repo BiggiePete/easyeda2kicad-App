@@ -42,10 +42,10 @@ DEFAULT_VERSION = "0.1.11"
 PCM_SCHEMA = "https://go.kicad.org/pcm/schemas/v2"
 
 AUTHOR = {
-    "name": "Chris Dirks",
+    "name": "Peter Cross",
     "contact": {
-        "email": "cdirksfer@gmail.com",
-        "web": "https://keastudios.co.nz/",
+        "email": "peter.cross222@gmail.com",
+        "web": "https://novanora.net/",
     },
 }
 
@@ -150,6 +150,15 @@ def sha256_file(path: Path) -> str:
         for chunk in iter(lambda: handle.read(1024 * 1024), b""):
             digest.update(chunk)
     return digest.hexdigest()
+
+
+def write_text_lf(path: Path, text: str) -> None:
+    """Writes UTF-8 text with LF endings on every platform.
+
+    The hashes in repository.json are hashes of the exact bytes, so text-mode
+    newline translation (Windows CRLF) would make committed copies mismatch.
+    """
+    path.write_bytes(text.encode("utf-8"))
 
 
 def iter_plugin_payload(plugin_dir: Path) -> Iterable[tuple[str, Path]]:
@@ -289,9 +298,9 @@ def write_metadata_set(
         "packages": [package_metadata(version, platform, base_url, package_info)],
     }
     packages_path = out_dir / packages_filename
-    packages_path.write_text(
+    write_text_lf(
+        packages_path,
         json.dumps(packages_obj, indent=4, ensure_ascii=False) + "\n",
-        encoding="utf-8",
     )
     time_utc = time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime(timestamp))
     repository_obj = {
@@ -312,9 +321,9 @@ def write_metadata_set(
             "update_time_utc": time_utc,
         },
     }
-    (out_dir / repository_filename).write_text(
+    write_text_lf(
+        out_dir / repository_filename,
         json.dumps(repository_obj, indent=4, ensure_ascii=False) + "\n",
-        encoding="utf-8",
     )
 
 
