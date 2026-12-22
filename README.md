@@ -26,6 +26,8 @@ The easiest installation is through KiCad's Plugin and Content Manager using the
    python .\ez-lcsc-kicad-plugin\build_repository.py
    ```
 
+   The desktop connector enforces a single running instance. Its process exits with code `20` when another instance already owns the lock; the KiCad plugin detects that code and runs `register_kicad_project.py` to register the additional open KiCad project with the running connector. All open projects stay listed as active, the connector stays alive until the last KiCad process closes, and Quick Import is disabled with a tooltip whenever more than one project is online.
+
 2. In KiCad 11 open **Plugin and Content Manager → Manage Repositories** and add either:
    - After pushing this repository to GitHub: `https://raw.githubusercontent.com/BiggiePete/easyeda2kicad-App/kicad11/ez-lcsc-kicad-repository/repository.json`
    - Or locally right away: `file:///F:/Desktop/Projects/EZ_LCSC2KiCAD/ez-lcsc-kicad-repository/repository.local.json`

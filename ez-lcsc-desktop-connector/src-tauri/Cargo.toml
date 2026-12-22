@@ -1,6 +1,6 @@
 [package]
 name = "ezLCSC2KiCad"
-version = "0.1.11"
+version = "0.1.12"
 description = "An application to help you download parts from LCSC and convert them to KiCad format."
 authors = ["biggiePete"]
 license = ""
@@ -36,6 +36,7 @@ pretty_env_logger = "0.4"
 [target.'cfg(windows)'.dependencies]
 windows = { version = "0.48", features = [
     "Win32_Foundation",
+    "Win32_Security",
     "Win32_UI_Shell",
     "Win32_UI_WindowsAndMessaging",
     "Win32_System_Com",

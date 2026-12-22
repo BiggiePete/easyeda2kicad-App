@@ -59,6 +59,20 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 					sendResponse(null);
 				});
 			return true;
+		case 'getActiveProjects':
+			fetch(`${CONNECTOR_URL}/api/getActiveProjects`, {
+				method: 'GET',
+				headers: {
+					'Content-Type': 'application/json'
+				},
+				mode: 'cors'
+			})
+				.then(parseResponse)
+				.then((data) => {
+					sendResponse(Array.isArray(data && data.message) ? data.message : []);
+				})
+				.catch((error) => forwardError(error, sendResponse));
+			return true;
 		case 'getActiveProject':
 			fetch(`${CONNECTOR_URL}/api/getActiveProject`, {
 				method: 'GET',

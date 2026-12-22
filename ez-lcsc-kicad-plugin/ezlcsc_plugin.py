@@ -24,6 +24,7 @@ CONNECTOR_HOST = "127.0.0.1"
 CONNECTOR_PORT = 3030
 CONNECTOR_URL = f"http://{CONNECTOR_HOST}:{CONNECTOR_PORT}"
 PLUGIN_DIR = Path(__file__).resolve().parent
+ALREADY_RUNNING_EXIT_CODE = 20
 
 
 def log(message: str) -> None:
@@ -186,7 +187,9 @@ def ensure_user_extension_dir() -> Optional[Path]:
     return destination
 
 
-def launch_connector(executable: Path, kicad_pid: int) -> subprocess.Popen:
+def launch_connector(
+    executable: Path, project: Dict[str, str], kicad_pid: int
+) -> subprocess.Popen:
     kwargs: Dict[str, Any] = {}
     if os.name == "nt":
         # DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP
@@ -195,7 +198,15 @@ def launch_connector(executable: Path, kicad_pid: int) -> subprocess.Popen:
         kwargs["start_new_session"] = True
 
     return subprocess.Popen(
-        [str(executable), "--kicad-pid", str(kicad_pid)],
+        [
+            str(executable),
+            "--kicad-pid",
+            str(kicad_pid),
+            "--project-name",
+            project["name"],
+            "--project-dir",
+            project["dir"],
+        ],
         cwd=str(executable.parent),
         stdin=subprocess.DEVNULL,
         stdout=subprocess.DEVNULL,
@@ -323,7 +334,7 @@ def find_kicad_pid() -> int:
 def activate_project(project: Dict[str, str], kicad_pid: int) -> Dict[str, Any]:
     response = request_json(
         "POST",
-        "/api/kicad/activate",
+        "/api/kicad/register",
         {
             "project_name": project["name"],
             "project_dir": project["dir"],
@@ -332,6 +343,69 @@ def activate_project(project: Dict[str, str], kicad_pid: int) -> Dict[str, Any]:
         timeout=10.0,
     )
     return response or {}
+
+
+def get_active_projects() -> list[Dict[str, Any]]:
+    response = request_json("GET", "/api/getActiveProjects", timeout=5.0)
+    if isinstance(response, dict) and isinstance(response.get("message"), list):
+        return response["message"]
+    return []
+
+
+def normalized_dir(path: str) -> str:
+    try:
+        return os.path.normcase(str(Path(path).resolve()))
+    except Exception:
+        return os.path.normcase(path)
+
+
+def find_online_project(project: Dict[str, str]) -> Optional[Dict[str, Any]]:
+    target = normalized_dir(project["dir"])
+    for active in get_active_projects():
+        if not isinstance(active, dict):
+            continue
+        if normalized_dir(str(active.get("dir", ""))) == target:
+            return active
+    return None
+
+
+def register_additional_project(project: Dict[str, str], kicad_pid: int) -> bool:
+    """Runs the helper script used when the connector is already running."""
+    script = PLUGIN_DIR / "register_kicad_project.py"
+    if script.is_file():
+        try:
+            result = subprocess.run(
+                [
+                    sys.executable,
+                    str(script),
+                    "--project-name",
+                    project["name"],
+                    "--project-dir",
+                    project["dir"],
+                    "--kicad-pid",
+                    str(kicad_pid),
+                ],
+                capture_output=True,
+                text=True,
+                timeout=20,
+            )
+        except Exception as error:
+            log(f"Could not run {script.name}: {error}")
+            return False
+        for line in (result.stdout or "").splitlines():
+            print(line, flush=True)
+        for line in (result.stderr or "").splitlines():
+            print(line, file=sys.stderr, flush=True)
+        return result.returncode == 0
+
+    # Fallback if the helper file was stripped from the installation.
+    try:
+        response = activate_project(project, kicad_pid)
+        active = response.get("message") if isinstance(response, dict) else None
+        return isinstance(active, dict) and bool(active.get("id"))
+    except Exception as error:
+        log(f"Could not register with the running desktop connector: {error}")
+        return False
 
 
 def main() -> int:
@@ -358,46 +432,88 @@ def main() -> int:
         log("Could not determine the KiCad process id.")
         return 1
 
-    if not connector_is_running():
-        executable, searched = find_connector_executable()
-        if executable is None:
+    executable, searched = find_connector_executable()
+    connector_process: Optional[subprocess.Popen] = None
+    already_running = False
+    started = False
+
+    if executable is None:
+        if connector_is_running():
+            already_running = True
+            log("Desktop connector is already running; registering this KiCad project.")
+        else:
             log("Could not find the EZ LCSC desktop connector executable.")
             log("Build it (npm run tauri build) or set EZLCSC_DESKTOP_EXE to its full path.")
             log("Searched: " + "; ".join(searched[:6]))
             return 1
+    else:
         log(f"Starting desktop connector: {executable}")
         try:
-            launch_connector(executable, kicad_pid)
+            connector_process = launch_connector(executable, project, kicad_pid)
         except Exception as error:
             log(f"Failed to start the desktop connector: {error}")
             return 1
-        if not wait_for_connector():
-            log("The desktop connector did not start responding on localhost:3030.")
+
+        # The connector checks its single-instance lock before initializing the
+        # UI/HTTP server and exits with ALREADY_RUNNING_EXIT_CODE if another
+        # instance is already active. Give it a short grace period to exit
+        # before treating an existing healthy server as our new instance.
+        launch_started = time.monotonic()
+        deadline = launch_started + 2.5
+        while time.monotonic() < deadline:
+            exit_code = connector_process.poll()
+            if exit_code is not None:
+                if exit_code == ALREADY_RUNNING_EXIT_CODE:
+                    already_running = True
+                    log(
+                        "Desktop connector reported it is already running; "
+                        "registering this additional KiCad project."
+                    )
+                else:
+                    log(f"Desktop connector exited during startup with code {exit_code}.")
+                    if connector_is_running():
+                        already_running = True
+                    else:
+                        return 1
+                break
+            if (
+                time.monotonic() - launch_started >= 0.75
+                and connector_is_running()
+            ):
+                started = True
+                break
+            time.sleep(0.05)
+
+        if not already_running and not started:
+            if connector_is_running():
+                started = True
+            elif not wait_for_connector():
+                log("The desktop connector did not start responding on localhost:3030.")
+                return 1
+            else:
+                started = True
+
+    if already_running:
+        if not register_additional_project(project, kicad_pid):
+            return 1
+    else:
+        # Startup arguments register the first project; verify and fall back to
+        # the registration request if needed.
+        try:
+            online = find_online_project(project) is not None
+        except Exception as error:
+            log(f"Could not verify the online project: {error}")
+            online = False
+        if not online and not register_additional_project(project, kicad_pid):
             return 1
 
     try:
-        response = activate_project(project, kicad_pid)
-    except urllib.error.HTTPError as error:
-        detail = ""
-        try:
-            detail = error.read().decode("utf-8", errors="replace")
-        except Exception:
-            pass
-        log(f"Desktop connector rejected the project ({error.code}): {detail or error.reason}")
-        return 1
-    except Exception as error:
-        log(f"Could not register the open project with the desktop connector: {error}")
-        return 1
+        active = find_online_project(project)
+    except Exception:
+        active = None
+    active = active or {"proj_name": project["name"], "dir": project["dir"]}
 
-    active = response.get("message") if isinstance(response, dict) else None
-    if not isinstance(active, dict) or not active.get("id"):
-        log("Desktop connector did not return the active project.")
-        return 1
-
-    log(
-        f"Connected project '{active.get('proj_name', project['name'])}' "
-        f"at {active.get('dir', project['dir'])}"
-    )
+    log(f"Connected project '{active.get('proj_name', project['name'])}' at {active.get('dir', project['dir'])}")
     extension_dir = ensure_user_extension_dir()
     if extension_dir:
         log(f"Chrome extension files ready at {extension_dir}")

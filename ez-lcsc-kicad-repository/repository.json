@@ -11,14 +11,14 @@
     },
     "packages": {
         "url": "https://raw.githubusercontent.com/BiggiePete/easyeda2kicad-App/kicad11/ez-lcsc-kicad-repository/packages.json",
-        "sha256": "546989035ddbab7bb6ba7eb67a1032c42d76ec3f39692210adf91ffaf4caccfe",
-        "update_timestamp": 1797911686,
-        "update_time_utc": "2026-12-22 03:54:46"
+        "sha256": "8f9391fcfb96405d20a5b2c02183490f9a6380f33650295354fcc32559758e3d",
+        "update_timestamp": 1797913051,
+        "update_time_utc": "2026-12-22 04:17:31"
     },
     "resources": {
         "url": "https://raw.githubusercontent.com/BiggiePete/easyeda2kicad-App/kicad11/ez-lcsc-kicad-repository/resources.zip",
-        "sha256": "b1145bcbe3ca3b72ddafb3441245a7104c5b852d5f945eb8794a3186325cd125",
-        "update_timestamp": 1797911686,
-        "update_time_utc": "2026-12-22 03:54:46"
+        "sha256": "512e72cdf0a4fd9b4a2d24d1cf085872db4bda05873f187f0aa8f3472f865ac1",
+        "update_timestamp": 1797913051,
+        "update_time_utc": "2026-12-22 04:17:31"
     }
 }

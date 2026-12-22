@@ -37,7 +37,9 @@ mod file_picker_utils;
 use crate::kicad_file_fix::KiCadSymbolFixer;
 mod kicad;
 mod kicad_file_fix;
+mod single_instance;
 use notify_rust::Notification;
+use single_instance::EXIT_ALREADY_RUNNING;
 use tauri_plugin_autostart::MacosLauncher;
 
 #[derive(Serialize, Deserialize)]
@@ -56,25 +58,38 @@ struct ActiveProjectResponse {
 }
 
 #[derive(Serialize, Deserialize)]
+struct ActiveProjectsResponse {
+    message: Vec<ActiveProjectInfo>,
+}
+
+#[derive(Serialize, Deserialize)]
 struct AddProjectResponse {
     success: bool,
     message: String,
 }
 
+#[derive(Clone)]
+struct ActiveProjectEntry {
+    info: ActiveProjectInfo,
+    kicad_pid: u32,
+}
+
 struct AppState {
     app_handle: Mutex<Option<tauri::AppHandle<Wry>>>,
-    active_project: Mutex<Option<ActiveProjectInfo>>,
-    kicad_pid: Mutex<Option<u32>>,
+    active_projects: Mutex<Vec<ActiveProjectEntry>>,
+    tied_kicad_pids: Mutex<Vec<u32>>,
     quitting: AtomicBool,
+    had_kicad_session: AtomicBool,
 }
 
 impl Default for AppState {
     fn default() -> Self {
         Self {
             app_handle: Mutex::new(None),
-            active_project: Mutex::new(None),
-            kicad_pid: Mutex::new(None),
+            active_projects: Mutex::new(Vec::new()),
+            tied_kicad_pids: Mutex::new(Vec::new()),
             quitting: AtomicBool::new(false),
+            had_kicad_session: AtomicBool::new(false),
         }
     }
 }
@@ -82,6 +97,8 @@ impl Default for AppState {
 #[derive(Default)]
 struct CliArgs {
     kicad_pid: Option<u32>,
+    project_name: Option<String>,
+    project_dir: Option<String>,
     db_path: Option<PathBuf>,
 }
 
@@ -94,6 +111,18 @@ fn parse_cli_args() -> CliArgs {
             "--kicad-pid" => {
                 if let Some(value) = args.get(index + 1) {
                     parsed.kicad_pid = value.parse::<u32>().ok();
+                    index += 1;
+                }
+            }
+            "--project-name" => {
+                if let Some(value) = args.get(index + 1) {
+                    parsed.project_name = Some(value.clone());
+                    index += 1;
+                }
+            }
+            "--project-dir" => {
+                if let Some(value) = args.get(index + 1) {
+                    parsed.project_dir = Some(value.clone());
                     index += 1;
                 }
             }
@@ -144,7 +173,12 @@ async fn get_project_list() -> Json<ProjectResponse> {
 async fn get_active_project(
     AxumState(state): AxumState<Arc<AppState>>,
 ) -> Json<ActiveProjectResponse> {
-    let active = state.active_project.lock().unwrap().clone();
+    let active = state
+        .active_projects
+        .lock()
+        .unwrap()
+        .first()
+        .map(|entry| entry.info.clone());
     let active = active.map(|mut project| {
         project.parts = kicad::scan_imported_parts(&project.dir);
         project
@@ -152,55 +186,96 @@ async fn get_active_project(
     Json(ActiveProjectResponse { message: active })
 }
 
-async fn activate_kicad_project(
+async fn get_active_projects(
     AxumState(state): AxumState<Arc<AppState>>,
-    AxumJson(payload): AxumJson<ActivateKicadRequest>,
-) -> Result<Json<ActiveProjectResponse>, (StatusCode, Json<Response>)> {
-    let dir = payload.project_dir.trim().to_string();
+) -> Json<ActiveProjectsResponse> {
+    let mut projects: Vec<ActiveProjectInfo> = state
+        .active_projects
+        .lock()
+        .unwrap()
+        .iter()
+        .map(|entry| entry.info.clone())
+        .collect();
+    for project in &mut projects {
+        project.parts = kicad::scan_imported_parts(&project.dir);
+    }
+    Json(ActiveProjectsResponse {
+        message: projects,
+    })
+}
+
+fn register_active_project(
+    state: &Arc<AppState>,
+    project_name: &str,
+    project_dir: &str,
+    kicad_pid: u32,
+) -> Result<ActiveProjectInfo, String> {
+    let dir = project_dir.trim().to_string();
     if dir.is_empty() {
-        return Err((
-            StatusCode::BAD_REQUEST,
-            Json(Response {
-                message: "project_dir is required".to_string(),
-            }),
-        ));
+        return Err("project_dir is required".to_string());
     }
     if !Path::new(&dir).is_dir() {
-        return Err((
-            StatusCode::BAD_REQUEST,
-            Json(Response {
-                message: format!("Project directory does not exist: {}", dir),
-            }),
-        ));
+        return Err(format!("Project directory does not exist: {}", dir));
     }
 
-    let project = db::ensure_project(&payload.project_name, &dir).map_err(|err| {
-        (
-            StatusCode::INTERNAL_SERVER_ERROR,
-            Json(Response {
-                message: format!("Failed to register project: {}", err),
-            }),
-        )
-    })?;
+    let project = db::ensure_project(project_name, &dir)
+        .map_err(|err| format!("Failed to register project: {}", err))?;
 
-    let active = ActiveProjectInfo {
+    let info = ActiveProjectInfo {
         id: project.id,
         proj_name: project.proj_name,
         dir: project.dir,
         parts: kicad::scan_imported_parts(&dir),
     };
 
-    *state.active_project.lock().unwrap() = Some(active.clone());
-    if let Some(pid) = payload.kicad_pid {
-        if pid > 0 {
-            *state.kicad_pid.lock().unwrap() = Some(pid);
+    if kicad_pid > 0 {
+        let mut pids = state.tied_kicad_pids.lock().unwrap();
+        if !pids.contains(&kicad_pid) {
+            pids.push(kicad_pid);
         }
+        state.had_kicad_session.store(true, Ordering::SeqCst);
+    }
+
+    let mut active = state.active_projects.lock().unwrap();
+    if let Some(entry) = active.iter_mut().find(|entry| entry.info.id == info.id) {
+        entry.info = info.clone();
+        if kicad_pid > 0 {
+            entry.kicad_pid = kicad_pid;
+        }
+    } else {
+        active.push(ActiveProjectEntry {
+            info: info.clone(),
+            kicad_pid,
+        });
     }
 
     info!(
-        "KiCad schematic active project: {} ({})",
-        active.proj_name, active.dir
+        "KiCad schematic online: {} ({}) [pid {}]",
+        info.proj_name, info.dir, kicad_pid
     );
+    Ok(info)
+}
+
+async fn register_kicad_project(
+    AxumState(state): AxumState<Arc<AppState>>,
+    AxumJson(payload): AxumJson<ActivateKicadRequest>,
+) -> Result<Json<ActiveProjectResponse>, (StatusCode, Json<Response>)> {
+    let kicad_pid = payload.kicad_pid.unwrap_or(0);
+    let active = register_active_project(
+        &state,
+        &payload.project_name,
+        &payload.project_dir,
+        kicad_pid,
+    )
+    .map_err(|message| {
+        let status = if message.starts_with("Failed") {
+            StatusCode::INTERNAL_SERVER_ERROR
+        } else {
+            StatusCode::BAD_REQUEST
+        };
+        (status, Json(Response { message }))
+    })?;
+
     show_main_window(&state);
 
     Ok(Json(ActiveProjectResponse {
@@ -210,10 +285,10 @@ async fn activate_kicad_project(
 
 async fn deactivate_kicad_project(
     AxumState(state): AxumState<Arc<AppState>>,
-) -> Json<ActiveProjectResponse> {
-    *state.active_project.lock().unwrap() = None;
-    info!("KiCad schematic disconnected; active project cleared");
-    Json(ActiveProjectResponse { message: None })
+) -> Json<ActiveProjectsResponse> {
+    state.active_projects.lock().unwrap().clear();
+    info!("KiCad schematic disconnected; active projects cleared");
+    Json(ActiveProjectsResponse { message: Vec::new() })
 }
 
 async fn get_create_project() -> Json<ProjectResponse> {
@@ -364,13 +439,31 @@ fn show_main_window(state: &Arc<AppState>) {
 
 #[tokio::main]
 async fn main() {
+    if !single_instance::acquire() {
+        // Another connector instance owns the single-instance lock.
+        // The KiCad plugin recognizes this exit code and registers its project
+        // through the HTTP API of the running instance.
+        std::process::exit(EXIT_ALREADY_RUNNING);
+    }
+
     pretty_env_logger::init();
     let cli = parse_cli_args();
     db::init_db_path(cli.db_path.clone());
     let state = Arc::new(AppState::default());
     if let Some(pid) = cli.kicad_pid {
-        *state.kicad_pid.lock().unwrap() = Some(pid);
-        info!("Desktop connector tied to KiCad process {}", pid);
+        if pid > 0 {
+            state.tied_kicad_pids.lock().unwrap().push(pid);
+            state.had_kicad_session.store(true, Ordering::SeqCst);
+            info!("Desktop connector tied to KiCad process {}", pid);
+        }
+    }
+    if let Some(pid) = cli.kicad_pid {
+        if let Some(dir) = cli.project_dir.as_deref() {
+            let name = cli.project_name.as_deref().unwrap_or("");
+            if let Err(error) = register_active_project(&state, name, dir, pid) {
+                error!("Could not register project from startup arguments: {}", error);
+            }
+        }
     }
 
     // system tray stuff
@@ -403,7 +496,7 @@ async fn main() {
                 window.on_window_event(move |event| {
                     if let WindowEvent::CloseRequested { api, .. } = event {
                         let state = close_handle.state::<Arc<AppState>>();
-                        if state.kicad_pid.lock().unwrap().is_some()
+                        if state.had_kicad_session.load(Ordering::SeqCst)
                             && !state.quitting.load(Ordering::SeqCst)
                         {
                             api.prevent_close();
@@ -425,10 +518,12 @@ async fn main() {
                 .route("/api/getHealth", get(get_health))
                 .route("/api/getProjectList", get(get_project_list))
                 .route("/api/getActiveProject", get(get_active_project))
+                .route("/api/getActiveProjects", get(get_active_projects))
                 .route("/api/addTOProject", post(add_2_project))
                 .route("/api/createNewProject", get(get_create_project))
                 .route("/api/removeProject", post(remove_project))
-                .route("/api/kicad/activate", post(activate_kicad_project))
+                .route("/api/kicad/register", post(register_kicad_project))
+                .route("/api/kicad/activate", post(register_kicad_project))
                 .route("/api/kicad/deactivate", post(deactivate_kicad_project))
                 .with_state(http_state)
                 .layer(cors);
@@ -443,20 +538,47 @@ async fn main() {
                     .unwrap();
             });
 
-            // Tie the connector's lifetime to the KiCad process that launched it.
+            // Tie the connector's lifetime to the KiCad processes that launched
+            // or registered with it. Stay alive until the last KiCad exits.
             let monitor_state = setup_state.clone();
             let monitor_handle = app_handle.clone();
             tauri::async_runtime::spawn(async move {
                 loop {
                     tokio::time::sleep(Duration::from_millis(1000)).await;
-                    let pid = *monitor_state.kicad_pid.lock().unwrap();
-                    if let Some(pid) = pid {
-                        if !kicad::process_alive(pid) {
-                            info!("KiCad process {} exited; closing desktop connector", pid);
-                            *monitor_state.active_project.lock().unwrap() = None;
-                            monitor_handle.exit(0);
-                            break;
+
+                    let alive_pids: Vec<u32> = {
+                        let mut pids = monitor_state.tied_kicad_pids.lock().unwrap();
+                        let before = pids.len();
+                        pids.retain(|pid| kicad::process_alive(*pid));
+                        if pids.len() != before {
+                            info!(
+                                "KiCad process exited ({} still online)",
+                                pids.len()
+                            );
                         }
+                        pids.clone()
+                    };
+
+                    {
+                        let mut projects = monitor_state.active_projects.lock().unwrap();
+                        let before = projects.len();
+                        projects.retain(|entry| {
+                            entry.kicad_pid == 0 || alive_pids.contains(&entry.kicad_pid)
+                        });
+                        if projects.len() != before {
+                            info!(
+                                "Removed offline KiCad project ({} active remaining)",
+                                projects.len()
+                            );
+                        }
+                    }
+
+                    if alive_pids.is_empty()
+                        && monitor_state.had_kicad_session.load(Ordering::SeqCst)
+                    {
+                        info!("All KiCad processes exited; closing desktop connector");
+                        monitor_handle.exit(0);
+                        break;
                     }
                 }
             });
@@ -496,17 +618,40 @@ async fn main() {
             add_part_by_lcsc_invoke,
             open_build_dir_invoke,
             edit_project_invoke,
-            get_active_project_invoke
+            get_active_project_invoke,
+            get_active_projects_invoke
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }
 
 #[tauri::command]
+fn get_active_projects_invoke(
+    state: tauri::State<'_, Arc<AppState>>,
+) -> Vec<ActiveProjectInfo> {
+    let mut projects: Vec<ActiveProjectInfo> = state
+        .active_projects
+        .lock()
+        .unwrap()
+        .iter()
+        .map(|entry| entry.info.clone())
+        .collect();
+    for project in &mut projects {
+        project.parts = kicad::scan_imported_parts(&project.dir);
+    }
+    projects
+}
+
+#[tauri::command]
 fn get_active_project_invoke(
     state: tauri::State<'_, Arc<AppState>>,
 ) -> Option<ActiveProjectInfo> {
-    let active = state.active_project.lock().unwrap().clone()?;
+    let active = state
+        .active_projects
+        .lock()
+        .unwrap()
+        .first()
+        .map(|entry| entry.info.clone())?;
     let mut refreshed = active;
     refreshed.parts = kicad::scan_imported_parts(&refreshed.dir);
     Some(refreshed)

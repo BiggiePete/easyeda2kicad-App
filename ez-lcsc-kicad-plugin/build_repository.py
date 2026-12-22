@@ -162,7 +162,7 @@ def write_text_lf(path: Path, text: str) -> None:
 
 
 def iter_plugin_payload(plugin_dir: Path) -> Iterable[tuple[str, Path]]:
-    top_files = ["plugin.json", "ezlcsc_plugin.py", "requirements.txt"]
+    top_files = ["plugin.json", "ezlcsc_plugin.py", "register_kicad_project.py", "requirements.txt"]
     for name in top_files:
         path = plugin_dir / name
         if not path.is_file():

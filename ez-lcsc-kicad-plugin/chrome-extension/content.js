@@ -12,6 +12,9 @@
 	const DEFAULT_PAGE_SIZE = 5;
 	const PAGE_SIZE_OPTIONS = [5, 10, 20];
 	let quickToastTimer = null;
+	let latestActiveProjects = [];
+	let activeProjectsRefreshInFlight = null;
+	let activeProjectsPollTimer = null;
 
 	// First match wins. The first selector is the original (old Vuetify) LCSC layout,
 	// the following ones cover current layouts and act as safer fallbacks.
@@ -318,7 +321,7 @@
 			panel,
 			refs,
 			projects: [],
-			activeProject: null,
+			activeProjects: [],
 			query: '',
 			page: 1,
 			pageSize: DEFAULT_PAGE_SIZE,
@@ -529,16 +532,20 @@
 					return haystack.includes(query);
 				});
 
-		const activeId =
-			ctx.activeProject && ctx.activeProject.id !== undefined && ctx.activeProject.id !== null
-				? String(ctx.activeProject.id)
-				: null;
-		if (activeId !== null) {
-			const activeIndex = filtered.findIndex((project) => String(project.id) === activeId);
-			if (activeIndex > 0) {
-				const [active] = filtered.splice(activeIndex, 1);
-				filtered = [active, ...filtered];
+		const activeProjects = Array.isArray(ctx.activeProjects) ? ctx.activeProjects : [];
+		const activeOrder = new Map();
+		activeProjects.forEach((project, index) => {
+			if (project && project.id !== undefined && project.id !== null) {
+				activeOrder.set(String(project.id), index);
 			}
+		});
+		if (activeOrder.size > 0) {
+			filtered.sort((a, b) => {
+				const rankA = activeOrder.has(String(a.id)) ? activeOrder.get(String(a.id)) : Infinity;
+				const rankB = activeOrder.has(String(b.id)) ? activeOrder.get(String(b.id)) : Infinity;
+				if (rankA === rankB) return 0;
+				return rankA < rankB ? -1 : 1;
+			});
 		}
 		return filtered;
 	}
@@ -717,13 +724,14 @@
 		thead.appendChild(headRow);
 
 		const tbody = document.createElement('tbody');
-		const activeId =
-			ctx.activeProject && ctx.activeProject.id !== undefined && ctx.activeProject.id !== null
-				? String(ctx.activeProject.id)
-				: null;
+		const activeIds = new Set(
+			(Array.isArray(ctx.activeProjects) ? ctx.activeProjects : [])
+				.filter((project) => project && project.id !== undefined && project.id !== null)
+				.map((project) => String(project.id))
+		);
 		for (const project of rows) {
 			const row = document.createElement('tr');
-			const isActive = activeId !== null && String(project.id) === activeId;
+			const isActive = activeIds.has(String(project.id));
 			if (isActive) row.className = 'ezlcsc-row-active';
 
 			const nameCell = document.createElement('td');
@@ -799,16 +807,23 @@
 
 		try {
 			const response = await sendMessage('getProjectList');
-			const activeResponse = await sendMessage('getActiveProject').catch(() => null);
+			const activeResponse = await sendMessage('getActiveProjects').catch(
+				() => latestActiveProjects
+			);
 			if (ctx !== currentCtx || seq !== ctx.loadSeq || !ctx.panel.isConnected) return;
 
 			ctx.projects = Array.isArray(response)
 				? response.filter((project) => project && project.id !== undefined && project.id !== null)
 				: [];
-			ctx.activeProject =
-				activeResponse && activeResponse.id !== undefined && activeResponse.id !== null
-					? activeResponse
-					: null;
+			const activeList = Array.isArray(activeResponse)
+				? activeResponse.filter(
+						(project) => project && project.id !== undefined && project.id !== null
+					)
+				: [];
+			ctx.activeProjects = activeList;
+			latestActiveProjects = activeList;
+			const quickButton = document.getElementById(QUICK_BUTTON_ID);
+			if (quickButton) applyQuickButtonState(quickButton, activeList);
 			ctx.loading = false;
 			ctx.error = null;
 			render(ctx);
@@ -974,6 +989,67 @@
 		if (button) button.remove();
 	}
 
+	function applyQuickButtonState(button, projects) {
+		if (!button) return;
+		const activeProjects = Array.isArray(projects) ? projects : [];
+		const code = button.dataset.ezlcscCode || '';
+		const multiple = activeProjects.length > 1;
+		let tooltip;
+		if (multiple) {
+			tooltip =
+				'Quick Import only works when a single KiCad project is open. Use the project list below to choose a project.';
+		} else if (activeProjects.length === 1) {
+			tooltip = `Quick import ${code} into ${activeProjects[0].proj_name || 'the open KiCad project'}`;
+		} else {
+			tooltip = `Quick import ${code} into the project open in KiCad`;
+		}
+		button.classList.toggle('is-multi', multiple);
+		button.setAttribute('aria-disabled', multiple ? 'true' : 'false');
+		button.title = tooltip;
+		button.dataset.ezlcscTooltip = tooltip;
+	}
+
+	function applyActiveProjectsToPanel(projects) {
+		if (!currentCtx) return;
+		const before = (currentCtx.activeProjects || [])
+			.map((project) => String(project.id))
+			.join(',');
+		const after = projects.map((project) => String(project.id)).join(',');
+		if (before === after) return;
+		const known = new Set((currentCtx.projects || []).map((project) => String(project.id)));
+		const missingProject = projects.some((project) => !known.has(String(project.id)));
+		if (missingProject) {
+			loadProjects(currentCtx);
+		} else {
+			currentCtx.activeProjects = projects;
+			renderProjects(currentCtx);
+		}
+	}
+
+	async function refreshActiveProjectsState() {
+		if (activeProjectsRefreshInFlight) return activeProjectsRefreshInFlight;
+		activeProjectsRefreshInFlight = (async () => {
+			try {
+				const response = await sendMessage('getActiveProjects');
+				const projects = Array.isArray(response)
+					? response.filter(
+							(project) => project && project.id !== undefined && project.id !== null
+						)
+					: [];
+				latestActiveProjects = projects;
+				const button = document.getElementById(QUICK_BUTTON_ID);
+				if (button) applyQuickButtonState(button, projects);
+				applyActiveProjectsToPanel(projects);
+				return projects;
+			} catch {
+				return latestActiveProjects;
+			} finally {
+				activeProjectsRefreshInFlight = null;
+			}
+		})();
+		return activeProjectsRefreshInFlight;
+	}
+
 	function buildQuickButton(code, target) {
 		const button = document.createElement('button');
 		button.type = 'button';
@@ -981,7 +1057,6 @@
 		button.className = 'ezlcsc-quick-import-btn';
 		button.dataset.ezlcscQuick = 'true';
 		button.dataset.ezlcscCode = code;
-		button.title = `Quick import ${code} into the project open in KiCad`;
 		button.innerHTML = `
 			<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
 				<path d="M13 2 4 14h6l-1 8 10-12h-7l1-8z"></path>
@@ -989,6 +1064,7 @@
 			<span class="ezlcsc-quick-label">Quick Import</span>
 		`;
 		button._ezlcscTarget = target;
+		applyQuickButtonState(button, latestActiveProjects);
 		button.addEventListener('click', (event) => {
 			event.preventDefault();
 			event.stopPropagation();
@@ -1020,6 +1096,7 @@
 			button._ezlcscTarget === target &&
 			button.dataset.ezlcscCode === code
 		) {
+			applyQuickButtonState(button, latestActiveProjects);
 			return;
 		}
 		if (button) button.remove();
@@ -1033,6 +1110,7 @@
 				target.parentElement.insertBefore(button, target.nextSibling);
 			}
 		}
+		refreshActiveProjectsState();
 	}
 
 	function showQuickToast(type, message) {
@@ -1059,6 +1137,35 @@
 
 	async function handleQuickImport(button, code) {
 		if (!button || button.dataset.busy === '1') return;
+
+		let projects;
+		try {
+			const response = await sendMessage('getActiveProjects');
+			projects = Array.isArray(response)
+				? response.filter(
+						(project) => project && project.id !== undefined && project.id !== null
+					)
+				: [];
+		} catch (err) {
+			showQuickToast(
+				'error',
+				friendlyError(err, 'Could not reach the EZ LCSC desktop connector.')
+			);
+			return;
+		}
+
+		latestActiveProjects = projects;
+		applyQuickButtonState(button, projects);
+		applyActiveProjectsToPanel(projects);
+
+		if (projects.length > 1) {
+			showQuickToast(
+				'error',
+				'Quick Import only works when a single KiCad project is open. Use the project list below to choose a project.'
+			);
+			return;
+		}
+
 		clearTimeout(button._ezlcscResetTimer);
 		button.dataset.busy = '1';
 		button.disabled = true;
@@ -1070,8 +1177,8 @@
 		setLabel('Importing...');
 
 		try {
-			const active = await sendMessage('getActiveProject');
-			if (!active || active.id === undefined || active.id === null) {
+			const active = projects[0] || null;
+			if (!active) {
 				throw new Error(
 					'No KiCad project is open. Open a schematic and click EZ LCSC2KiCAD in KiCad first.'
 				);
@@ -1081,7 +1188,7 @@
 			setLabel('Imported');
 			showQuickToast('success', `${code} imported into ${active.proj_name}`);
 			if (currentCtx) {
-				currentCtx.activeProject = active;
+				currentCtx.activeProjects = projects;
 				loadProjects(currentCtx);
 			}
 		} catch (err) {
@@ -1687,6 +1794,18 @@
 			border-color: #fecaca;
 			color: #b91c1c;
 		}
+		#${QUICK_BUTTON_ID}.ezlcsc-quick-import-btn.is-multi {
+			background: #f8fafc;
+			border-color: #e2e8f0;
+			color: #64748b;
+			opacity: 0.45;
+			cursor: not-allowed;
+			box-shadow: none;
+		}
+		#${QUICK_BUTTON_ID}.ezlcsc-quick-import-btn.is-multi:hover:not(:disabled) {
+			background: #f8fafc;
+			border-color: #e2e8f0;
+		}
 		#${QUICK_BUTTON_ID}.ezlcsc-quick-import-btn svg {
 			width: 12px;
 			height: 12px;
@@ -1746,6 +1865,11 @@
 
 		window.addEventListener('popstate', () => scheduleEnsure(200));
 		scheduleEnsure(0);
+		if (!activeProjectsPollTimer) {
+			activeProjectsPollTimer = setInterval(() => {
+				if (isProductPage()) refreshActiveProjectsState();
+			}, 3000);
+		}
 	}
 
 	if (document.readyState === 'loading') {

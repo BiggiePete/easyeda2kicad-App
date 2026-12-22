@@ -12,7 +12,7 @@ if (-not $PluginDir) {
 }
 
 $sourceDir = Split-Path -Parent $MyInvocation.MyCommand.Path
-$files = @("plugin.json", "requirements.txt", "ezlcsc_plugin.py", "icon.png")
+$files = @("plugin.json", "requirements.txt", "ezlcsc_plugin.py", "register_kicad_project.py", "icon.png")
 $directories = @("icons", "app", "chrome-extension")
 
 New-Item -ItemType Directory -Force -Path $PluginDir | Out-Null

@@ -69,6 +69,14 @@ This copies the plugin files (including the bundled `app/` and
   API, and the plugin schema has no on-open/background hook. The plugin action
   is therefore the trigger that starts the connector; once started, the
   connector stays running in the background until KiCad exits.
+- Multiple KiCad projects can register with one connector instance. The
+  connector only allows one instance; a duplicate launch exits with code `20`.
+  The plugin then calls `register_kicad_project.py` to add the new project over
+  HTTP. The connector exits when the last registered KiCad process exits.
+- When more than one KiCad project is open, all open projects appear at the top
+  of the LCSC project list and the Quick Import button next to `C#####` is
+  faded/disabled with a tooltip; use the project panel's per-project Add button
+  to choose explicitly.
 - Chrome does not allow an extension to be silently installed from disk; the
   folder is prepared automatically, but loading it once in `chrome://extensions`
   needs a user confirmation.
