@@ -7,8 +7,11 @@
 
 	const PANEL_ID = 'ezlcsc2kicad-panel';
 	const STYLE_ID = 'ezlcsc2kicad-styles';
+	const QUICK_BUTTON_ID = 'ezlcsc-quick-import-btn';
+	const QUICK_TOAST_ID = 'ezlcsc-quick-toast';
 	const DEFAULT_PAGE_SIZE = 5;
 	const PAGE_SIZE_OPTIONS = [5, 10, 20];
+	let quickToastTimer = null;
 
 	// First match wins. The first selector is the original (old Vuetify) LCSC layout,
 	// the following ones cover current layouts and act as safer fallbacks.
@@ -173,7 +176,7 @@
 		if (document.getElementById(STYLE_ID)) return;
 		const style = document.createElement('style');
 		style.id = STYLE_ID;
-		style.textContent = PANEL_CSS;
+		style.textContent = `${PANEL_CSS}\n${QUICK_CSS}`;
 		(document.head || document.documentElement).appendChild(style);
 	}
 
@@ -201,9 +204,12 @@
 				stalePanel.remove();
 				currentCtx = null;
 			}
+			removeQuickImport();
 			failedTargetAttempts = 0;
 			return;
 		}
+
+		ensureQuickImport();
 
 		const existing = document.getElementById(PANEL_ID);
 		if (existing && existing.isConnected) {
@@ -312,6 +318,7 @@
 			panel,
 			refs,
 			projects: [],
+			activeProject: null,
 			query: '',
 			page: 1,
 			pageSize: DEFAULT_PAGE_SIZE,
@@ -514,11 +521,26 @@
 
 	function getFilteredProjects(ctx) {
 		const query = ctx.query.trim().toLowerCase();
-		if (!query) return ctx.projects;
-		return ctx.projects.filter((project) => {
-			const haystack = `${project.proj_name ?? ''} ${project.dir ?? ''} ${project.id ?? ''}`.toLowerCase();
-			return haystack.includes(query);
-		});
+		let filtered = !query
+			? ctx.projects.slice()
+			: ctx.projects.filter((project) => {
+					const haystack =
+						`${project.proj_name ?? ''} ${project.dir ?? ''} ${project.id ?? ''}`.toLowerCase();
+					return haystack.includes(query);
+				});
+
+		const activeId =
+			ctx.activeProject && ctx.activeProject.id !== undefined && ctx.activeProject.id !== null
+				? String(ctx.activeProject.id)
+				: null;
+		if (activeId !== null) {
+			const activeIndex = filtered.findIndex((project) => String(project.id) === activeId);
+			if (activeIndex > 0) {
+				const [active] = filtered.splice(activeIndex, 1);
+				filtered = [active, ...filtered];
+			}
+		}
+		return filtered;
 	}
 
 	function render(ctx) {
@@ -695,14 +717,31 @@
 		thead.appendChild(headRow);
 
 		const tbody = document.createElement('tbody');
+		const activeId =
+			ctx.activeProject && ctx.activeProject.id !== undefined && ctx.activeProject.id !== null
+				? String(ctx.activeProject.id)
+				: null;
 		for (const project of rows) {
 			const row = document.createElement('tr');
+			const isActive = activeId !== null && String(project.id) === activeId;
+			if (isActive) row.className = 'ezlcsc-row-active';
 
 			const nameCell = document.createElement('td');
+			const nameRow = document.createElement('div');
+			nameRow.className = 'ezlcsc-project-name-row';
+
 			const nameEl = document.createElement('div');
 			nameEl.className = 'ezlcsc-project-name';
 			nameEl.textContent = String(project.proj_name ?? 'Untitled project');
-			nameCell.appendChild(nameEl);
+			nameRow.appendChild(nameEl);
+
+			if (isActive) {
+				const badge = document.createElement('span');
+				badge.className = 'ezlcsc-active-badge';
+				badge.textContent = 'Open in KiCad';
+				nameRow.appendChild(badge);
+			}
+			nameCell.appendChild(nameRow);
 
 			if (project.dir) {
 				const pathEl = document.createElement('div');
@@ -760,11 +799,16 @@
 
 		try {
 			const response = await sendMessage('getProjectList');
+			const activeResponse = await sendMessage('getActiveProject').catch(() => null);
 			if (ctx !== currentCtx || seq !== ctx.loadSeq || !ctx.panel.isConnected) return;
 
 			ctx.projects = Array.isArray(response)
 				? response.filter((project) => project && project.id !== undefined && project.id !== null)
 				: [];
+			ctx.activeProject =
+				activeResponse && activeResponse.id !== undefined && activeResponse.id !== null
+					? activeResponse
+					: null;
 			ctx.loading = false;
 			ctx.error = null;
 			render(ctx);
@@ -859,6 +903,205 @@
 				ctx.createInFlight = false;
 				render(ctx);
 			}
+		}
+	}
+
+	/* -------------------------------------------------------------------------- */
+	/* Quick Import next to C#####                                                */
+	/* -------------------------------------------------------------------------- */
+
+	function isExactCodeElement(el, code) {
+		return (
+			el &&
+			el.children.length === 0 &&
+			(el.textContent || '').trim() === code
+		);
+	}
+
+	function findPartCodeElement(code) {
+		if (!code) return null;
+		const infoCard = findProductInfoCard();
+		const scope = infoCard || document;
+
+		// Current LCSC product table has a "LCSC Part #" row.
+		for (const labelCell of scope.querySelectorAll('td, th, dt')) {
+			const label = (labelCell.textContent || '').replace(/\s+/g, ' ').trim();
+			if (/^LCSC Part(?:\s*(?:#|Number))?\s*:?$/i.test(label)) {
+				const valueCell = labelCell.nextElementSibling;
+				if (valueCell) {
+					if (isExactCodeElement(valueCell, code)) return valueCell;
+					const match = Array.from(valueCell.querySelectorAll('*')).find((el) =>
+						isExactCodeElement(el, code)
+					);
+					if (match) return match;
+				}
+			}
+		}
+
+		const selectors = [
+			'span.major2--text',
+			'.text-major2',
+			'[class*="text-major2"]',
+			'[class*="major2"] span',
+			'[class*="major2"]'
+		];
+		const roots = scope === document ? [document] : [scope, document];
+		for (const root of roots) {
+			for (const selector of selectors) {
+				let nodes = [];
+				try {
+					nodes = root.querySelectorAll(selector);
+				} catch {
+					continue;
+				}
+				for (const node of nodes) {
+					if (node.closest(`#${PANEL_ID}`) || node.closest(`#${QUICK_BUTTON_ID}`)) continue;
+					if (isExactCodeElement(node, code)) return node;
+				}
+			}
+		}
+
+		if (infoCard) {
+			for (const node of infoCard.querySelectorAll('span, a, strong, b, p')) {
+				if (isExactCodeElement(node, code)) return node;
+			}
+		}
+		return null;
+	}
+
+	function removeQuickImport() {
+		const button = document.getElementById(QUICK_BUTTON_ID);
+		if (button) button.remove();
+	}
+
+	function buildQuickButton(code, target) {
+		const button = document.createElement('button');
+		button.type = 'button';
+		button.id = QUICK_BUTTON_ID;
+		button.className = 'ezlcsc-quick-import-btn';
+		button.dataset.ezlcscQuick = 'true';
+		button.dataset.ezlcscCode = code;
+		button.title = `Quick import ${code} into the project open in KiCad`;
+		button.innerHTML = `
+			<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+				<path d="M13 2 4 14h6l-1 8 10-12h-7l1-8z"></path>
+			</svg>
+			<span class="ezlcsc-quick-label">Quick Import</span>
+		`;
+		button._ezlcscTarget = target;
+		button.addEventListener('click', (event) => {
+			event.preventDefault();
+			event.stopPropagation();
+			handleQuickImport(button, code);
+		});
+		return button;
+	}
+
+	function ensureQuickImport() {
+		if (!isProductPage()) {
+			removeQuickImport();
+			return;
+		}
+		const code = getCCode();
+		if (!code) {
+			removeQuickImport();
+			return;
+		}
+		const target = findPartCodeElement(code);
+		if (!target) {
+			removeQuickImport();
+			return;
+		}
+
+		let button = document.getElementById(QUICK_BUTTON_ID);
+		if (
+			button &&
+			button.isConnected &&
+			button._ezlcscTarget === target &&
+			button.dataset.ezlcscCode === code
+		) {
+			return;
+		}
+		if (button) button.remove();
+
+		injectStyles();
+		button = buildQuickButton(code, target);
+		try {
+			target.insertAdjacentElement('afterend', button);
+		} catch {
+			if (target.parentElement) {
+				target.parentElement.insertBefore(button, target.nextSibling);
+			}
+		}
+	}
+
+	function showQuickToast(type, message) {
+		if (!document.body && !document.documentElement) return;
+		injectStyles();
+		let toast = document.getElementById(QUICK_TOAST_ID);
+		if (!toast) {
+			toast = document.createElement('div');
+			toast.id = QUICK_TOAST_ID;
+			toast.setAttribute('role', 'status');
+			toast.setAttribute('aria-live', 'polite');
+			(document.body || document.documentElement).appendChild(toast);
+		}
+		toast.className = `ezlcsc-toast ezlcsc-toast-${type} ezlcsc-toast-visible`;
+		toast.textContent = message;
+		clearTimeout(quickToastTimer);
+		quickToastTimer = setTimeout(
+			() => {
+				if (toast.isConnected) toast.classList.remove('ezlcsc-toast-visible');
+			},
+			type === 'error' ? 5000 : 3500
+		);
+	}
+
+	async function handleQuickImport(button, code) {
+		if (!button || button.dataset.busy === '1') return;
+		clearTimeout(button._ezlcscResetTimer);
+		button.dataset.busy = '1';
+		button.disabled = true;
+		button.classList.remove('is-success', 'is-error');
+		const label = button.querySelector('.ezlcsc-quick-label');
+		const setLabel = (text) => {
+			if (label) label.textContent = text;
+		};
+		setLabel('Importing...');
+
+		try {
+			const active = await sendMessage('getActiveProject');
+			if (!active || active.id === undefined || active.id === null) {
+				throw new Error(
+					'No KiCad project is open. Open a schematic and click EZ LCSC2KiCAD in KiCad first.'
+				);
+			}
+			await sendMessage('add2Project', { c: code, id: active.id });
+			button.classList.add('is-success');
+			setLabel('Imported');
+			showQuickToast('success', `${code} imported into ${active.proj_name}`);
+			if (currentCtx) {
+				currentCtx.activeProject = active;
+				loadProjects(currentCtx);
+			}
+		} catch (err) {
+			button.classList.add('is-error');
+			setLabel('Retry');
+			showQuickToast(
+				'error',
+				friendlyError(err, `Could not import ${code} into the open KiCad project.`)
+			);
+		} finally {
+			delete button.dataset.busy;
+			button.disabled = false;
+			button._ezlcscResetTimer = setTimeout(
+				() => {
+					if (!button.isConnected) return;
+					button.classList.remove('is-success', 'is-error');
+					setLabel('Quick Import');
+				},
+				3000
+			);
 		}
 	}
 
@@ -1369,6 +1612,119 @@
 			#${PANEL_ID} .ezlcsc-project-meta {
 				max-width: 220px;
 			}
+		}
+	`;
+
+	const QUICK_CSS = `
+		#${PANEL_ID} .ezlcsc-project-name-row {
+			display: flex;
+			align-items: center;
+			gap: 8px;
+			flex-wrap: wrap;
+		}
+		#${PANEL_ID} .ezlcsc-active-badge {
+			display: inline-flex;
+			align-items: center;
+			gap: 4px;
+			padding: 2px 7px;
+			border-radius: 999px;
+			background: #dcfce7;
+			border: 1px solid #86efac;
+			color: #166534;
+			font-size: 10.5px;
+			font-weight: 700;
+			line-height: 1.4;
+			white-space: nowrap;
+		}
+		#${PANEL_ID} table.ezlcsc-table tr.ezlcsc-row-active td {
+			background: #f0fdf4;
+		}
+		#${PANEL_ID} table.ezlcsc-table tr.ezlcsc-row-active:hover td {
+			background: #e7fbef;
+		}
+		#${QUICK_BUTTON_ID}.ezlcsc-quick-import-btn {
+			display: inline-flex;
+			align-items: center;
+			gap: 4px;
+			height: 24px;
+			margin: 0 0 0 8px;
+			padding: 0 8px;
+			border: 1px solid #bfdbfe;
+			border-radius: 6px;
+			background: #eff6ff;
+			color: #1d4ed8;
+			font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+			font-size: 11.5px;
+			font-weight: 700;
+			line-height: 1;
+			white-space: nowrap;
+			vertical-align: middle;
+			cursor: pointer;
+			box-shadow: 0 1px 2px rgba(37, 99, 235, 0.12);
+			appearance: none;
+			-webkit-appearance: none;
+			transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+		}
+		#${QUICK_BUTTON_ID}.ezlcsc-quick-import-btn:hover:not(:disabled) {
+			background: #dbeafe;
+			border-color: #93c5fd;
+		}
+		#${QUICK_BUTTON_ID}.ezlcsc-quick-import-btn:focus-visible {
+			outline: 2px solid #2563eb;
+			outline-offset: 1px;
+		}
+		#${QUICK_BUTTON_ID}.ezlcsc-quick-import-btn:disabled {
+			opacity: 0.7;
+			cursor: progress;
+		}
+		#${QUICK_BUTTON_ID}.ezlcsc-quick-import-btn.is-success {
+			background: #f0fdf4;
+			border-color: #86efac;
+			color: #166534;
+		}
+		#${QUICK_BUTTON_ID}.ezlcsc-quick-import-btn.is-error {
+			background: #fef2f2;
+			border-color: #fecaca;
+			color: #b91c1c;
+		}
+		#${QUICK_BUTTON_ID}.ezlcsc-quick-import-btn svg {
+			width: 12px;
+			height: 12px;
+			display: block;
+			flex: 0 0 auto;
+		}
+		#${QUICK_TOAST_ID}.ezlcsc-toast {
+			position: fixed;
+			right: 24px;
+			bottom: 24px;
+			z-index: 2147483647;
+			max-width: 360px;
+			padding: 10px 14px;
+			border: 1px solid transparent;
+			border-radius: 8px;
+			background: #0f172a;
+			color: #ffffff;
+			font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+			font-size: 13px;
+			font-weight: 600;
+			line-height: 1.4;
+			box-shadow: 0 10px 30px rgba(15, 23, 42, 0.25);
+			opacity: 0;
+			transform: translateY(8px);
+			pointer-events: none;
+			transition: opacity 0.18s ease, transform 0.18s ease;
+		}
+		#${QUICK_TOAST_ID}.ezlcsc-toast-visible {
+			opacity: 1;
+			transform: translateY(0);
+		}
+		#${QUICK_TOAST_ID}.ezlcsc-toast-success {
+			background: #166534;
+			border-color: #15803d;
+		}
+		#${QUICK_TOAST_ID}.ezlcsc-toast-error {
+			background: #b91c1c;
+			border-color: #dc2626;
 		}
 	`;
 

@@ -1,0 +1,2 @@
+# Installed by KiCad into this plugin's own Python environment.
+kicad-python>=0.9.3,<0.11

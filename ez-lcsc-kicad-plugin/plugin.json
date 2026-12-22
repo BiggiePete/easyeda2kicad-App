@@ -1,0 +1,23 @@
+{
+  "$schema": "https://go.kicad.org/api/schemas/v1",
+  "identifier": "com.petertools.ezlcsc2kicad",
+  "name": "EZ LCSC2KiCAD",
+  "description": "Connects the schematic project open in KiCad to the EZ LCSC desktop connector and Chrome extension.",
+  "runtime": {
+    "type": "python",
+    "min_version": "3.9"
+  },
+  "actions": [
+    {
+      "identifier": "open-ezlcsc",
+      "name": "EZ LCSC2KiCAD",
+      "description": "Start or focus the EZ LCSC desktop connector for the open schematic project",
+      "show-button": true,
+      "scopes": [
+        "schematic",
+        "project_manager"
+      ],
+      "entrypoint": "ezlcsc_plugin.py"
+    }
+  ]
+}

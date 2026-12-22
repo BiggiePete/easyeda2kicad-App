@@ -868,6 +868,7 @@ dependencies = [
  "axum",
  "csv",
  "easyeda2kicad-rs",
+ "libc",
  "log",
  "notify-rust",
  "opener",

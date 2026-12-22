@@ -3,7 +3,8 @@
 	import * as Card from '$lib/components/ui/card';
 	import * as Table from '$lib/components/ui/table';
 	import { invoke } from '@tauri-apps/api/tauri';
-	import type { Project } from './types';
+	import { onDestroy, onMount } from 'svelte';
+	import type { ActiveProjectInfo, Project } from './types';
 	import { Button } from '$lib/components/ui/button';
 	import { Skeleton } from '$lib/components/ui/skeleton';
 	import { Input } from '$lib/components/ui/input';
@@ -21,6 +22,25 @@
 
 	let newProjectName = $state('');
 	let editDialogueOpen = $state(false);
+	let activeProject = $state<ActiveProjectInfo | null>(null);
+	let activeTimer: ReturnType<typeof setInterval> | null = null;
+
+	async function refreshActiveProject() {
+		try {
+			activeProject = (await invoke('get_active_project_invoke')) as ActiveProjectInfo | null;
+		} catch (err) {
+			console.error('Could not read active KiCad project', err);
+		}
+	}
+
+	onMount(() => {
+		refreshActiveProject();
+		activeTimer = setInterval(refreshActiveProject, 2000);
+	});
+
+	onDestroy(() => {
+		if (activeTimer) clearInterval(activeTimer);
+	});
 </script>
 
 <div class="container m-auto mt-4">
@@ -38,6 +58,55 @@
 			<Card.Description>Below you will find a list of all your projects</Card.Description>
 		</Card.Header>
 		<Card.Content>
+			<div
+				class="mb-4 rounded-md border p-4 {activeProject ? 'border-green-300 bg-green-50' : 'bg-muted/40'}"
+			>
+				<div class="flex flex-wrap items-center gap-2">
+					<span
+						class="inline-block h-2.5 w-2.5 rounded-full {activeProject
+							? 'animate-pulse bg-green-500'
+							: 'bg-muted-foreground/40'}"
+					></span>
+					<span class="font-semibold">
+						{activeProject ? 'Connected to KiCad' : 'EZ LCSC Desktop Connector is running'}
+					</span>
+				</div>
+				{#if activeProject}
+					<p class="mt-2 text-sm">
+						Open project: <strong>{activeProject.proj_name}</strong>
+						<span class="text-muted-foreground"> · {activeProject.dir}</span>
+					</p>
+					{#if activeProject.parts.length > 0}
+						<div class="mt-3">
+							<p class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+								Imported parts ({activeProject.parts.length})
+							</p>
+							<div class="mt-2 flex flex-wrap gap-1.5">
+								{#each activeProject.parts as part}
+									<span
+										class="inline-flex items-center gap-1 rounded-full border border-green-300 bg-white px-2 py-0.5 text-xs font-medium"
+									>
+										{part.name}
+										{#if part.lcsc_code}
+											<span class="font-mono text-[10px] text-muted-foreground">
+												{part.lcsc_code}
+											</span>
+										{/if}
+									</span>
+								{/each}
+							</div>
+						</div>
+					{:else}
+						<p class="mt-1 text-sm text-muted-foreground">
+							No parts imported into this project yet. Use Quick Import on LCSC or the project list below.
+						</p>
+					{/if}
+				{:else}
+					<p class="mt-1 text-sm text-muted-foreground">
+						Open a schematic in KiCad 11 and click the EZ LCSC2KiCAD toolbar action to connect it.
+					</p>
+				{/if}
+			</div>
 			<div class="flex flex-row-reverse gap-4">
 				<Button
 					onclick={() => {

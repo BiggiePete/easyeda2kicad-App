@@ -1,7 +1,7 @@
 {
   "name": "EZ LCSC2KiCAD Extension",
   "description": "A browser extension, that when used with the local desktop connector, automatically installs LCSC parts",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "manifest_version": 3,
   "action": {
     "default_title": "EZ LCSC2KiCAD",

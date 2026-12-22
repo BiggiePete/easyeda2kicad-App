@@ -2,8 +2,10 @@ use serde::{Deserialize, Serialize};
 use std::error::Error;
 use std::fs::{File, OpenOptions};
 use std::io::{BufReader, BufWriter};
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 use uuid::Uuid;
+
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct Project {
     pub id: String,
@@ -11,7 +13,67 @@ pub struct Project {
     pub dir: String,
 }
 
-const FILE_PATH: &str = "db.csv";
+static DB_PATH: OnceLock<PathBuf> = OnceLock::new();
+
+fn db_path() -> &'static Path {
+    DB_PATH
+        .get()
+        .map(|p| p.as_path())
+        .unwrap_or_else(|| Path::new("db.csv"))
+}
+
+/// Picks the project database file to use.
+///
+/// When the desktop connector is launched by the KiCad plugin its working
+/// directory can be different from the one used when it was started manually.
+/// Prefer an explicit path, then a db.csv in the current directory, then one
+/// next to (or above, for `cargo tauri dev`) the executable.
+pub fn init_db_path(explicit: Option<PathBuf>) -> PathBuf {
+    let path = if let Some(path) = explicit {
+        path
+    } else if let Ok(path) = std::env::var("EZLCSC_DB_PATH") {
+        let path = PathBuf::from(path);
+        if !path.as_os_str().is_empty() {
+            path
+        } else {
+            resolve_default_db_path()
+        }
+    } else {
+        resolve_default_db_path()
+    };
+
+    let _ = DB_PATH.set(path.clone());
+    log::info!("Using project database at {}", path.display());
+    path
+}
+
+fn resolve_default_db_path() -> PathBuf {
+    if let Ok(cwd) = std::env::current_dir() {
+        let candidate = cwd.join("db.csv");
+        if candidate.exists() {
+            return candidate;
+        }
+    }
+
+    if let Ok(exe) = std::env::current_exe() {
+        let mut dir = exe.parent();
+        for _ in 0..4 {
+            if let Some(current) = dir {
+                let candidate = current.join("db.csv");
+                if candidate.exists() {
+                    return candidate;
+                }
+                dir = current.parent();
+            } else {
+                break;
+            }
+        }
+    }
+
+    std::env::current_dir()
+        .unwrap_or_else(|_| PathBuf::from("."))
+        .join("db.csv")
+}
 
 // Helper function to check if a project name already exists
 fn project_name_exists(proj_name: &str) -> Result<bool, Box<dyn Error>> {
@@ -21,15 +83,63 @@ fn project_name_exists(proj_name: &str) -> Result<bool, Box<dyn Error>> {
 
 // Helper function to check if the file is empty
 fn is_file_empty() -> bool {
-    match File::open(FILE_PATH) {
+    match File::open(db_path()) {
         Ok(file) => {
             let metadata = file
                 .metadata()
-                .unwrap_or_else(|_| panic!("Failed to get metadata for {}", FILE_PATH));
+                .unwrap_or_else(|_| panic!("Failed to get metadata for {}", db_path().display()));
             metadata.len() == 0
         }
         Err(_) => true, // File doesn't exist, consider it "empty"
     }
+}
+
+fn normalize_dir(dir: &str) -> String {
+    let path = Path::new(dir);
+    let normalized = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    let text = normalized.to_string_lossy().replace('\\', "/");
+    let trimmed = text.trim_end_matches('/').to_string();
+    if cfg!(windows) {
+        trimmed.to_lowercase()
+    } else {
+        trimmed
+    }
+}
+
+/// Returns the project with the given directory, registering it if needed.
+pub fn ensure_project(proj_name: &str, dir: &str) -> Result<Project, Box<dyn Error>> {
+    let records = get_all_records()?;
+    let target_dir = normalize_dir(dir);
+    if let Some(existing) = records
+        .iter()
+        .find(|project| normalize_dir(&project.dir) == target_dir)
+    {
+        return Ok(existing.clone());
+    }
+
+    let folder_name = Path::new(dir)
+        .file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or("KiCad Project");
+    let base_name = match proj_name.trim() {
+        "" => folder_name,
+        name => name,
+    };
+
+    let mut candidate = base_name.to_string();
+    let mut suffix = 2u32;
+    while project_name_exists(&candidate)? {
+        candidate = format!("{} ({})", base_name, suffix);
+        suffix += 1;
+    }
+
+    let new_record = Project {
+        id: Uuid::new_v4().to_string(),
+        proj_name: candidate,
+        dir: dir.to_string(),
+    };
+    add_record(&new_record)?;
+    Ok(new_record)
 }
 
 pub fn edit_record(proj_name: &str, new_project_name: &str) -> Result<Project, Box<dyn Error>> {
@@ -59,7 +169,7 @@ pub fn edit_record(proj_name: &str, new_project_name: &str) -> Result<Project, B
     let file = OpenOptions::new()
         .write(true)
         .truncate(true)
-        .open(FILE_PATH)?;
+        .open(db_path())?;
     let mut wtr = csv::Writer::from_writer(BufWriter::new(file));
     for record in records {
         wtr.serialize(record)?;
@@ -75,14 +185,20 @@ pub fn add_record(record: &Project) -> Result<(), Box<dyn Error>> {
         return Err(format!("Project with name '{}' already exists", record.proj_name).into());
     }
 
-    let file_exists = Path::new(FILE_PATH).exists();
+    if let Some(parent) = db_path().parent() {
+        if !parent.as_os_str().is_empty() && !parent.exists() {
+            std::fs::create_dir_all(parent)?;
+        }
+    }
+
+    let file_exists = db_path().exists();
     let is_empty = is_file_empty();
 
     let file = OpenOptions::new()
         .write(true)
         .append(!is_empty) // Only append if the file is not empty
         .create(true)
-        .open(FILE_PATH)?;
+        .open(db_path())?;
 
     let mut wtr = csv::WriterBuilder::new()
         .has_headers(file_exists && is_empty || !file_exists)
@@ -94,7 +210,11 @@ pub fn add_record(record: &Project) -> Result<(), Box<dyn Error>> {
 }
 
 pub fn remove_record_by_id(record_id: String) -> Result<(), Box<dyn Error>> {
-    let file = OpenOptions::new().read(true).open(FILE_PATH)?;
+    if !db_path().exists() || is_file_empty() {
+        return Ok(());
+    }
+
+    let file = OpenOptions::new().read(true).open(db_path())?;
     let mut rdr = csv::Reader::from_reader(BufReader::new(file));
     let records: Vec<Project> = rdr
         .deserialize()
@@ -105,7 +225,7 @@ pub fn remove_record_by_id(record_id: String) -> Result<(), Box<dyn Error>> {
     let file = OpenOptions::new()
         .write(true)
         .truncate(true)
-        .open(FILE_PATH)?;
+        .open(db_path())?;
 
     // If we have records to write, write them with headers
     if !records.is_empty() {
@@ -120,11 +240,11 @@ pub fn remove_record_by_id(record_id: String) -> Result<(), Box<dyn Error>> {
 }
 
 pub fn get_record_by_id(record_id: String) -> Result<Option<Project>, Box<dyn Error>> {
-    if !Path::new(FILE_PATH).exists() || is_file_empty() {
+    if !db_path().exists() || is_file_empty() {
         return Ok(None);
     }
 
-    let file = OpenOptions::new().read(true).open(FILE_PATH)?;
+    let file = OpenOptions::new().read(true).open(db_path())?;
     let mut rdr = csv::Reader::from_reader(BufReader::new(file));
     for result in rdr.deserialize() {
         let record: Project = result?;
@@ -137,11 +257,11 @@ pub fn get_record_by_id(record_id: String) -> Result<Option<Project>, Box<dyn Er
 
 pub fn get_all_records() -> Result<Vec<Project>, Box<dyn Error>> {
     // Handle the case when the file doesn't exist yet or is empty
-    if !Path::new(FILE_PATH).exists() || is_file_empty() {
+    if !db_path().exists() || is_file_empty() {
         return Ok(Vec::new());
     }
 
-    let file = File::open(FILE_PATH)?;
+    let file = File::open(db_path())?;
     let mut rdr = csv::Reader::from_reader(BufReader::new(file));
     let mut records = Vec::new();
     for result in rdr.deserialize() {
