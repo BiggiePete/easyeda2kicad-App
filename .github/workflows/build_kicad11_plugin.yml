@@ -1,0 +1,151 @@
+name: Build KiCad 11 Plugin
+
+on:
+  push:
+    branches:
+      - kicad11
+  schedule:
+    # Poll the easyeda2kicad.rs repository hourly for new commits.
+    - cron: "0 * * * *"
+  workflow_dispatch:
+  repository_dispatch:
+    types:
+      - easyeda2kicad-rs-updated
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+  UPSTREAM_REPO: BiggiePete/easyeda2kicad.rs
+  UPSTREAM_BRANCH: main
+
+concurrency:
+  group: kicad11-plugin-build
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build KiCad 11 plugin repository
+    # Pushes made by this workflow use GITHUB_TOKEN and do not trigger new runs,
+    # but guard against loops in case a PAT is ever used.
+    if: github.event_name != 'push' || github.actor != 'github-actions[bot]'
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: kicad11
+          lfs: true
+
+      - name: Check easyeda2kicad.rs for updates
+        id: upstream
+        shell: pwsh
+        run: |
+          $lockPath = "ez-lcsc-desktop-connector/src-tauri/Cargo.lock"
+          $lock = Get-Content -Raw $lockPath
+          $pattern = 'name = "easyeda2kicad-rs"[\s\S]*?source = "git\+https://github\.com/BiggiePete/easyeda2kicad\.rs\.git\?branch=main#([0-9a-f]{40})"'
+          if ($lock -notmatch $pattern) {
+            throw "Could not find the easyeda2kicad-rs git revision in Cargo.lock"
+          }
+          $current = $Matches[1]
+
+          $remote = (git ls-remote "https://github.com/$env:UPSTREAM_REPO.git" "refs/heads/$env:UPSTREAM_BRANCH").Trim()
+          if (-not $remote) {
+            throw "Could not query $env:UPSTREAM_REPO ($env:UPSTREAM_BRANCH)"
+          }
+          $latest = ($remote -split '\s+')[0]
+
+          Write-Host "Locked easyeda2kicad-rs: $current"
+          Write-Host "Latest upstream commit: $latest"
+
+          $eventName = "${{ github.event_name }}"
+          $isDirectRun = $eventName -in @("push", "workflow_dispatch")
+          $upstreamChanged = $latest -ne $current
+          $shouldBuild = $isDirectRun -or $upstreamChanged
+          $updateDeps = $upstreamChanged -and -not $isDirectRun
+
+          if ($shouldBuild) {
+            "should_build=true" >> $env:GITHUB_OUTPUT
+          } else {
+            "should_build=false" >> $env:GITHUB_OUTPUT
+          }
+          if ($updateDeps) {
+            "update_deps=true" >> $env:GITHUB_OUTPUT
+          } else {
+            "update_deps=false" >> $env:GITHUB_OUTPUT
+          }
+
+          if (-not $shouldBuild) {
+            Write-Host "easyeda2kicad.rs is unchanged; nothing to build."
+          }
+
+      - name: Update easyeda2kicad-rs dependency
+        if: steps.upstream.outputs.should_build == 'true' && steps.upstream.outputs.update_deps == 'true'
+        working-directory: ez-lcsc-desktop-connector/src-tauri
+        run: cargo update -p easyeda2kicad-rs
+
+      - name: Setup Node
+        if: steps.upstream.outputs.should_build == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: |
+            ez-lcsc-chrome-ex/package-lock.json
+            ez-lcsc-desktop-connector/package-lock.json
+
+      - name: Setup Rust
+        if: steps.upstream.outputs.should_build == 'true'
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Rust build
+        if: steps.upstream.outputs.should_build == 'true'
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: ez-lcsc-desktop-connector/src-tauri -> target
+
+      - name: Install Chrome extension dependencies
+        if: steps.upstream.outputs.should_build == 'true'
+        working-directory: ez-lcsc-chrome-ex
+        run: npm ci
+
+      - name: Install desktop connector dependencies
+        if: steps.upstream.outputs.should_build == 'true'
+        working-directory: ez-lcsc-desktop-connector
+        run: npm ci
+
+      - name: Build plugin and PCM repository
+        if: steps.upstream.outputs.should_build == 'true'
+        run: python ez-lcsc-kicad-plugin/build_repository.py
+
+      - name: Commit updated plugin and repository files
+        if: steps.upstream.outputs.should_build == 'true'
+        shell: pwsh
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git add -A -- `
+            ez-lcsc-desktop-connector/src-tauri/Cargo.lock `
+            ez-lcsc-kicad-plugin/app `
+            ez-lcsc-kicad-plugin/chrome-extension `
+            ez-lcsc-kicad-repository
+
+          git diff --cached --quiet
+          if ($LASTEXITCODE -eq 0) {
+            Write-Host "No repository changes to commit."
+            exit 0
+          }
+
+          $eventName = "${{ github.event_name }}"
+          if ($eventName -in @("schedule", "repository_dispatch")) {
+            $message = "chore(kicad11): update easyeda2kicad-rs and rebuild plugin [skip ci]"
+          } else {
+            $message = "chore(kicad11): rebuild KiCad 11 plugin repository [skip ci]"
+          }
+
+          git commit -m $message
+          git pull --rebase origin kicad11
+          git push origin HEAD:kicad11
