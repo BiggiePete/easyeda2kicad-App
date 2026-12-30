@@ -43,9 +43,9 @@
                     ],
                     "runtime": "ipc",
                     "download_url": "https://raw.githubusercontent.com/BiggiePete/easyeda2kicad-App/kicad11/ez-lcsc-kicad-repository/packages/com.petertools.ezlcsc2kicad-0.1.13.zip",
-                    "download_sha256": "297d9ee17f901dd6a6e034ffc5fc49661d265762763958b947274e55f8c7e269",
-                    "download_size": 3951116,
-                    "install_size": 10883489
+                    "download_sha256": "0dd566a51cb39050b59d4eaa36e5484746ab833f442c6c8e707e2b6f8a0fab34",
+                    "download_size": 4267186,
+                    "install_size": 12099628
                 }
             ]
         }

@@ -10,15 +10,15 @@
         }
     },
     "packages": {
-        "url": "file:///F:/Desktop/Projects/EZ_LCSC2KiCAD/ez-lcsc-kicad-repository/packages.local.json",
-        "sha256": "c1b53fddcabefbc49c05705d3c34fd039cc9f2fc48cade84e5576c4141cd3dc6",
-        "update_timestamp": 1797913842,
-        "update_time_utc": "2026-12-22 04:30:42"
+        "url": "file:///D:/a/easyeda2kicad-App/easyeda2kicad-App/ez-lcsc-kicad-repository/packages.local.json",
+        "sha256": "629b27efe803edf6854ddbc6f0d393f59560a1095174a7f1fa09406bbd5e5151",
+        "update_timestamp": 1798666399,
+        "update_time_utc": "2026-12-30 21:33:19"
     },
     "resources": {
-        "url": "file:///F:/Desktop/Projects/EZ_LCSC2KiCAD/ez-lcsc-kicad-repository/resources.zip",
-        "sha256": "512e72cdf0a4fd9b4a2d24d1cf085872db4bda05873f187f0aa8f3472f865ac1",
-        "update_timestamp": 1797913842,
-        "update_time_utc": "2026-12-22 04:30:42"
+        "url": "file:///D:/a/easyeda2kicad-App/easyeda2kicad-App/ez-lcsc-kicad-repository/resources.zip",
+        "sha256": "af8f31e616ad5e77f29e2324199e611d526a2fbf9941774d4614568b344b58af",
+        "update_timestamp": 1798666399,
+        "update_time_utc": "2026-12-30 21:33:19"
     }
 }
